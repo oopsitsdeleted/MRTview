@@ -47,6 +47,7 @@ export interface GoogleMaps3DLibrary {
     drawsOccludedSegments?: boolean;
   };
   Polygon3DElement: new (options?: Record<string, unknown>) => HTMLElement & {
+    path?: Array<{ lat: number; lng: number; altitude?: number }>;
     outerCoordinates?: Array<{ lat: number; lng: number; altitude?: number }>;
     fillColor?: string;
     strokeColor?: string;
@@ -54,6 +55,13 @@ export interface GoogleMaps3DLibrary {
     altitudeMode?: string;
     extruded?: boolean;
     drawsOccludedSegments?: boolean;
+  };
+  Model3DElement?: new (options?: Record<string, unknown>) => HTMLElement & {
+    src?: string;
+    position?: { lat: number; lng: number; altitude?: number };
+    orientation?: { heading: number; tilt: number; roll: number };
+    scale?: number | { x: number; y: number; z: number };
+    altitudeMode?: string;
   };
   Marker3DElement?: new (options?: Record<string, unknown>) => HTMLElement & {
     position?: { lat: number; lng: number; altitude?: number };

@@ -55,46 +55,41 @@ interface TrainTextureSpec {
 }
 
 const TRAIN_TEXTURES: Record<string, TrainTextureSpec> = {
-  // Bombardier MOVIA C951 (white body, dark ribbon windows, royal blue + cyan stripe)
+  // Sleek SMRT-inspired charcoal upper body + line-colored waist stripe + emerald interior seats
   DTL: {
-    bodyColor: '#f1f5f9',
+    bodyColor: '#252a32',
     stripePrimary: '#005ec4',
-    stripeSecondary: '#38bdf8',
+    stripeSecondary: '#181b20',
     doorsPerTile: 2,
   },
-  // Alstom Metropolis C830C / C851E (silver-white body, SMRT amber-orange + coral stripe)
   CCL: {
-    bodyColor: '#eef2f6',
+    bodyColor: '#252a32',
     stripePrimary: '#fa9e0d',
-    stripeSecondary: '#ea580c',
+    stripeSecondary: '#181b20',
     doorsPerTile: 2,
   },
-  // Alstom Metropolis C751C / C851E (pearl white body, SBS purple + crimson accent)
   NEL: {
-    bodyColor: '#f8fafc',
+    bodyColor: '#252a32',
     stripePrimary: '#9900aa',
-    stripeSecondary: '#e11d48',
+    stripeSecondary: '#181b20',
     doorsPerTile: 2,
   },
-  // Kawasaki-CRRC CT251 (brushed silver, 5-door rhythm, LTA brown + gold stripe)
   TEL: {
-    bodyColor: '#e9eef2',
+    bodyColor: '#252a32',
     stripePrimary: '#9d5b25',
-    stripeSecondary: '#f59e0b',
+    stripeSecondary: '#181b20',
     doorsPerTile: 3,
   },
-  // Alstom Movia R151 (NSL red-leading + green twin stripe)
   NSL: {
-    bodyColor: '#f3f4f6',
+    bodyColor: '#252a32',
     stripePrimary: '#d42e12',
-    stripeSecondary: '#009645',
+    stripeSecondary: '#181b20',
     doorsPerTile: 2,
   },
-  // Alstom Movia R151 (EWL green-leading + red twin stripe)
   EWL: {
-    bodyColor: '#f3f4f6',
+    bodyColor: '#252a32',
     stripePrimary: '#009645',
-    stripeSecondary: '#d42e12',
+    stripeSecondary: '#181b20',
     doorsPerTile: 2,
   },
 };
@@ -493,48 +488,42 @@ function drawTrainSideTexture(
   size: number,
   spec: TrainTextureSpec
 ) {
-  // Base metallic/white MRT carriage side wall
+  // Pure matte dark charcoal SMRT upper cabin wall (single livery stripe is extruded cleanly below!)
   ctx.fillStyle = spec.bodyColor;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle top roof-edge shadow line
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
-  ctx.fillRect(0, 0, size, 6);
-
-  // Continuous dark smoked-glass MRT window ribbon band (classic Singapore rolling stock look!)
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 22, size, 48);
-
-  // Passenger sliding door bays + subtle bright window reflections
+  // Recessed tinted passenger windows & sliding door pairs with visible emerald interior seats!
   const bayW = size / spec.doorsPerTile;
   for (let i = 0; i < spec.doorsPerTile; i++) {
     const x = i * bayW;
-    // Brushed aluminum sliding door vertical seam
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
-    ctx.fillRect(x + 2, 16, 2, 92);
-    ctx.fillRect(x + bayW * 0.42, 16, 2, 92);
 
-    // Warm interior cabin glow behind window panes
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.26)';
-    ctx.fillRect(x + 6, 28, bayW * 0.34, 34);
-    ctx.fillRect(x + bayW * 0.48, 28, bayW * 0.44, 34);
+    // 1. Twin sliding door window pair (narrow double panes)
+    const doorX = x + 5;
+    const doorW = bayW * 0.34;
+    ctx.fillStyle = '#090e16';
+    ctx.fillRect(doorX, 16, doorW, 92);
+    // Vertical brushed-steel sliding door center seam
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(doorX + doorW * 0.5 - 1, 10, 2, 108);
+    // Subtle sky reflection on door panes
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.22)';
+    ctx.fillRect(doorX + 2, 22, doorW * 0.4, 22);
+    ctx.fillRect(doorX + doorW * 0.55, 22, doorW * 0.38, 22);
 
-    // Glossy diagonal window highlight
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.fillRect(x + 8, 30, bayW * 0.28, 7);
-    ctx.fillRect(x + bayW * 0.5, 30, bayW * 0.38, 7);
+    // 2. Wide passenger cabin window with subtle emerald-green SMRT seats visible inside!
+    const winX = x + bayW * 0.46;
+    const winW = bayW * 0.48;
+    ctx.fillStyle = '#090e16';
+    ctx.fillRect(winX, 18, winW, 86);
+    // Emerald/teal interior seat backs peeking through lower half of glass
+    ctx.fillStyle = '#127a61';
+    ctx.fillRect(winX + 4, 62, winW - 8, 36);
+    // Vertical stanchion pole + bright glass reflection strip
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+    ctx.fillRect(winX + 4, 24, winW - 8, 16);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.fillRect(winX + winW * 0.5 - 0.5, 20, 1.5, 82);
   }
-
-  // Signature Singapore MRT colored livery waist stripes!
-  ctx.fillStyle = spec.stripePrimary;
-  ctx.fillRect(0, 78, size, 20);
-
-  ctx.fillStyle = spec.stripeSecondary;
-  ctx.fillRect(0, 98, size, 9);
-
-  // Lower dark metallic skirt trim
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(0, 114, size, 14);
 }
 
 function generateTextureImageData(id: SgTextureId): ImageData {

@@ -461,113 +461,144 @@ export interface RollingStockSpec {
   textureId: string;
 }
 
-/** Authentic Singapore MRT rolling stock specs per line */
+/** Authentic Singapore MRT rolling stock specs — sleek dark-charcoal, brushed-silver roof & line livery stripe */
 export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
-  // Bombardier MOVIA C951 (3-car, white/silver + royal blue & cyan stripe)
   DTL: {
     model: 'Bombardier MOVIA C951',
     carCount: 3,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#f1f5f9',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#005ec4',
-    stripeSecondary: '#38bdf8',
-    roofColor: '#e2e8f0',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-DTL',
   },
-  // Alstom Metropolis C830C / C851E (3-car, metallic silver + SMRT amber-orange)
   CCL: {
     model: 'Alstom Metropolis C830C',
     carCount: 3,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#eef2f6',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#fa9e0d',
-    stripeSecondary: '#ea580c',
-    roofColor: '#dde3ea',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-CCL',
   },
-  // Kawasaki-CRRC CT251 (4-car, 5-door, brushed silver + LTA brown & gold)
   TEL: {
     model: 'Kawasaki-CRRC CT251',
     carCount: 4,
     carLengthM: 22.5,
-    carWidthM: 5.8,
-    bodyColor: '#e8edf2',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#9d5b25',
-    stripeSecondary: '#f59e0b',
-    roofColor: '#dce2e8',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-TEL',
   },
-  // Alstom Metropolis C751C / C851E (6-car, pearl white + SBS purple & crimson)
   NEL: {
     model: 'Alstom Metropolis C751C',
     carCount: 6,
     carLengthM: 22.5,
-    carWidthM: 5.8,
-    bodyColor: '#f8fafc',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#9900aa',
-    stripeSecondary: '#e11d48',
-    roofColor: '#e2e8f0',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-NEL',
   },
-  // Alstom Movia R151 (6-car, white/silver + crimson red & emerald green stripes)
   NSL: {
-    model: 'Alstom Movia R151',
+    model: 'SMRT C151 / R151',
     carCount: 6,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#f3f4f6',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#d42e12',
-    stripeSecondary: '#009645',
-    roofColor: '#e5e7eb',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-NSL',
   },
-  // Alstom Movia R151 (6-car, white/silver + emerald green & crimson red stripes)
   EWL: {
-    model: 'Alstom Movia R151',
+    model: 'SMRT C151 / R151',
     carCount: 6,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#f3f4f6',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#009645',
-    stripeSecondary: '#d42e12',
-    roofColor: '#e5e7eb',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-EWL',
   },
-  // Changi Airport Branch (EWL Alstom Movia R151)
   CGL: {
-    model: 'Alstom Movia R151',
+    model: 'SMRT C151 / R151',
     carCount: 6,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#f3f4f6',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#009645',
-    stripeSecondary: '#d42e12',
-    roofColor: '#e5e7eb',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-EWL',
   },
-  // Circle Line Dhoby Ghaut Branch (Alstom Metropolis C830C)
   CCE: {
     model: 'Alstom Metropolis C830C',
     carCount: 3,
     carLengthM: 22.8,
-    carWidthM: 5.8,
-    bodyColor: '#eef2f6',
+    carWidthM: 4.7,
+    bodyColor: '#252a32',
     stripePrimary: '#fa9e0d',
-    stripeSecondary: '#ea580c',
-    roofColor: '#dde3ea',
-    hvacColor: '#cbd5e1',
+    stripeSecondary: '#181b20',
+    roofColor: '#9ea6b2',
+    hvacColor: '#8c94a0',
     textureId: 'train-side-CCL',
   },
 };
+
+export interface TrainCarPose3D {
+  lng: number;
+  lat: number;
+  bearingDeg: number;
+  isLead: boolean;
+  isTail: boolean;
+  ring: [number, number][];
+}
+
+/** Sample exact articulated carriage poses along the curved track for Google 3D GLB models */
+export function sampleTrainCarPoses(
+  route: ActiveRoute,
+  segmentIndex: number,
+  s: number
+): TrainCarPose3D[] {
+  const stock = getRollingStockForLine(route.line.id);
+  const carSpacingM = stock.carLengthM + 1.4;
+  const out: TrainCarPose3D[] = [];
+
+  for (let c = 0; c < stock.carCount; c++) {
+    const sample = sampleWithOffset(route, segmentIndex, s, -c * carSpacingM);
+    out.push({
+      lng: sample.lng,
+      lat: sample.lat,
+      bearingDeg: sample.bearingDeg,
+      isLead: c === 0,
+      isTail: c === stock.carCount - 1,
+      ring: orientedBoxRing(
+        sample.x,
+        sample.y,
+        sample.bearingDeg,
+        stock.carLengthM,
+        stock.carWidthM
+      ),
+    });
+  }
+  return out;
+}
 
 export function getRollingStockForLine(lineId: string): RollingStockSpec {
   return MRT_ROLLING_STOCK[lineId] || MRT_ROLLING_STOCK.DTL;
@@ -596,7 +627,7 @@ export function buildTrainRenderGeoJSON(
 ): TrainRenderGeoJSON {
   const stock = getRollingStockForLine(route.line.id);
   const { carCount, carLengthM, carWidthM } = stock;
-  const carSpacingM = carLengthM + 2.2;
+  const carSpacingM = carLengthM + 1.4;
 
   const carriageFeatures: GeoJSON.Feature[] = [];
   const windowFeatures: GeoJSON.Feature[] = [];
@@ -607,15 +638,17 @@ export function buildTrainRenderGeoJSON(
     const rad = (sample.bearingDeg * Math.PI) / 180;
     const fx = Math.sin(rad);
     const fy = Math.cos(rad);
+    const rx = fy;
+    const ry = -fx;
 
-    // 1. Dark steel bogie underframe / skirt
+    // 1. Matte charcoal-black underframe skirt & recessed bogies (0.5 -> 2.3 m)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
         role: 'chassis',
-        color: '#1e293b',
-        base: 1.0,
-        height: 2.8,
+        color: '#171a1f',
+        base: 0.5,
+        height: 2.3,
       },
       geometry: {
         type: 'Polygon',
@@ -624,21 +657,21 @@ export function buildTrainRenderGeoJSON(
             sample.x,
             sample.y,
             sample.bearingDeg,
-            carLengthM * 0.94,
-            carWidthM * 0.88
+            carLengthM * 0.98,
+            carWidthM * 0.96
           ),
         ],
       },
     });
 
-    // 2. Primary line-colored lower livery band
+    // 2. Signature crisp horizontal SMRT livery stripe (strictly 2.3 -> 3.45 m)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
         role: 'livery-primary',
         color: stock.stripePrimary,
-        base: 2.8,
-        height: 4.9,
+        base: 2.3,
+        height: 3.45,
       },
       geometry: {
         type: 'Polygon',
@@ -654,14 +687,14 @@ export function buildTrainRenderGeoJSON(
       },
     });
 
-    // 3. Secondary accent livery pinstripe (strictly non-overlapping vertical span!)
-    carriageFeatures.push({
+    // 3. Textured dark charcoal cabin wall + glossy windows & emerald seats (strictly 3.45 -> 7.15 m)
+    windowFeatures.push({
       type: 'Feature',
       properties: {
-        role: 'livery-secondary',
-        color: stock.stripeSecondary,
-        base: 4.9,
-        height: 5.65,
+        role: 'windows',
+        textureId: stock.textureId,
+        base: 3.45,
+        height: 7.15,
       },
       geometry: {
         type: 'Polygon',
@@ -670,21 +703,21 @@ export function buildTrainRenderGeoJSON(
             sample.x,
             sample.y,
             sample.bearingDeg,
-            carLengthM,
-            carWidthM * 1.005
+            carLengthM * 0.996,
+            carWidthM * 0.996
           ),
         ],
       },
     });
 
-    // 4. Textured passenger window & sliding door cabin belt (strictly [5.65, 9.7]!)
-    windowFeatures.push({
+    // 4. Sculpted curved brushed-silver metallic roof shell (2 stepped tapered tiers for barrel-arch profile!)
+    carriageFeatures.push({
       type: 'Feature',
       properties: {
-        role: 'windows',
-        textureId: stock.textureId,
-        base: 5.65,
-        height: 9.7,
+        role: 'roof',
+        color: stock.roofColor,
+        base: 7.15,
+        height: 8.1,
       },
       geometry: {
         type: 'Polygon',
@@ -694,20 +727,18 @@ export function buildTrainRenderGeoJSON(
             sample.y,
             sample.bearingDeg,
             carLengthM * 0.995,
-            carWidthM * 0.995
+            carWidthM * 0.95
           ),
         ],
       },
     });
-
-    // 5. Sleek metallic silver/white upper roof shell (strictly [9.7, 11.1]!)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
-        role: 'roof',
-        color: stock.roofColor,
-        base: 9.7,
-        height: 11.1,
+        role: 'roof-crown',
+        color: '#b2bac4',
+        base: 8.1,
+        height: 8.75,
       },
       geometry: {
         type: 'Polygon',
@@ -716,14 +747,14 @@ export function buildTrainRenderGeoJSON(
             sample.x,
             sample.y,
             sample.bearingDeg,
-            carLengthM * 0.99,
-            carWidthM * 0.97
+            carLengthM * 0.985,
+            carWidthM * 0.72
           ),
         ],
       },
     });
 
-    // 6. Twin rooftop HVAC air-conditioning pods per carriage
+    // 5. Low-profile metallic HVAC pods recessed cleanly along roof crown
     for (const podSign of [-1, 1]) {
       const podShift = podSign * (carLengthM * 0.25);
       carriageFeatures.push({
@@ -731,8 +762,8 @@ export function buildTrainRenderGeoJSON(
         properties: {
           role: 'hvac',
           color: stock.hvacColor,
-          base: 11.1,
-          height: 12.2,
+          base: 8.75,
+          height: 9.2,
         },
         geometry: {
           type: 'Polygon',
@@ -741,15 +772,15 @@ export function buildTrainRenderGeoJSON(
               sample.x + fx * podShift,
               sample.y + fy * podShift,
               sample.bearingDeg,
-              carLengthM * 0.27,
-              carWidthM * 0.62
+              carLengthM * 0.24,
+              carWidthM * 0.46
             ),
           ],
         },
       });
     }
 
-    // 7. Inter-car articulated dark rubber gangway bellows
+    // 6. Dark flexible rubber inter-car gangway bellows
     if (c < carCount - 1) {
       const gangSample = sampleWithOffset(
         route,
@@ -761,9 +792,9 @@ export function buildTrainRenderGeoJSON(
         type: 'Feature',
         properties: {
           role: 'gangway',
-          color: '#334155',
-          base: 2.8,
-          height: 10.2,
+          color: '#111317',
+          base: 1.8,
+          height: 7.8,
         },
         geometry: {
           type: 'Polygon',
@@ -772,106 +803,170 @@ export function buildTrainRenderGeoJSON(
               gangSample.x,
               gangSample.y,
               gangSample.bearingDeg,
-              2.6,
-              carWidthM * 0.78
+              1.9,
+              carWidthM * 0.76
             ),
           ],
         },
       });
     }
 
-    // 8. Front driverless cab black windshield + twin LED headlights on Car 0
+    // 7. Signature SMRT Front Cab Face on Car 0 (silver arch surround + black windshield + white crest + 2+2 headlights)
     if (c === 0) {
-      const noseShift = carLengthM * 0.505;
+      const noseShift = carLengthM * 0.502;
+      const nx = sample.x + fx * noseShift;
+      const ny = sample.y + fy * noseShift;
+      // Silver cab valance & arch surround
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'cab-arch',
+          color: '#adb4be',
+          base: 2.3,
+          height: 3.45,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(nx, ny, sample.bearingDeg, 0.9, carWidthM * 0.98),
+          ],
+        },
+      });
+      // Recessed glossy black cab windshield
       carriageFeatures.push({
         type: 'Feature',
         properties: {
           role: 'windshield',
-          color: '#090e1a',
-          base: 5.5,
-          height: 9.8,
+          color: '#0c1017',
+          base: 3.45,
+          height: 6.45,
         },
         geometry: {
           type: 'Polygon',
           coordinates: [
-            orientedBoxRing(
-              sample.x + fx * noseShift,
-              sample.y + fy * noseShift,
-              sample.bearingDeg,
-              1.1,
-              carWidthM * 0.86
-            ),
+            orientedBoxRing(nx, ny, sample.bearingDeg, 0.8, carWidthM * 0.8),
           ],
         },
       });
+      // White SMRT destination / crest plaque at top of windshield
       carriageFeatures.push({
         type: 'Feature',
         properties: {
-          role: 'headlight-lamp',
-          color: '#fef9c3',
-          base: 3.5,
-          height: 4.8,
+          role: 'smrt-plaque',
+          color: '#f1f5f9',
+          base: 6.45,
+          height: 7.15,
         },
         geometry: {
           type: 'Polygon',
           coordinates: [
             orientedBoxRing(
-              sample.x + fx * (noseShift + 0.2),
-              sample.y + fy * (noseShift + 0.2),
+              nx + fx * 0.1,
+              ny + fy * 0.1,
               sample.bearingDeg,
-              0.8,
-              carWidthM * 0.82
+              0.7,
+              carWidthM * 0.48
             ),
           ],
         },
       });
+      // Twin dual LED headlight clusters (left & right on lower silver valance)
+      for (const side of [-1, 1]) {
+        const lx = nx + fx * 0.25 + rx * (side * carWidthM * 0.32);
+        const ly = ny + fy * 0.25 + ry * (side * carWidthM * 0.32);
+        carriageFeatures.push({
+          type: 'Feature',
+          properties: {
+            role: 'headlight-lamp',
+            color: '#fef9c3',
+            base: 2.65,
+            height: 3.2,
+          },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              orientedBoxRing(lx, ly, sample.bearingDeg, 0.45, 0.75),
+            ],
+          },
+        });
+      }
     }
 
-    // 9. Rear cab windshield + glowing red LED taillights on tail carriage
+    // 8. Rear SMRT Cab Face on Tail Car (silver valance + black windshield + twin red taillights)
     if (c === carCount - 1) {
-      const tailShift = -carLengthM * 0.505;
+      const tailShift = -carLengthM * 0.502;
+      const tx = sample.x + fx * tailShift;
+      const ty = sample.y + fy * tailShift;
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'cab-arch',
+          color: '#adb4be',
+          base: 2.3,
+          height: 3.45,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(tx, ty, sample.bearingDeg, 0.9, carWidthM * 0.98),
+          ],
+        },
+      });
       carriageFeatures.push({
         type: 'Feature',
         properties: {
           role: 'windshield',
-          color: '#090e1a',
-          base: 5.5,
-          height: 9.8,
+          color: '#0c1017',
+          base: 3.45,
+          height: 6.45,
         },
         geometry: {
           type: 'Polygon',
           coordinates: [
-            orientedBoxRing(
-              sample.x + fx * tailShift,
-              sample.y + fy * tailShift,
-              sample.bearingDeg,
-              1.1,
-              carWidthM * 0.86
-            ),
+            orientedBoxRing(tx, ty, sample.bearingDeg, 0.8, carWidthM * 0.8),
           ],
         },
       });
       carriageFeatures.push({
         type: 'Feature',
         properties: {
-          role: 'taillight-lamp',
-          color: '#ef4444',
-          base: 3.5,
-          height: 4.8,
+          role: 'smrt-plaque',
+          color: '#f1f5f9',
+          base: 6.45,
+          height: 7.15,
         },
         geometry: {
           type: 'Polygon',
           coordinates: [
             orientedBoxRing(
-              sample.x + fx * (tailShift - 0.2),
-              sample.y + fy * (tailShift - 0.2),
+              tx - fx * 0.1,
+              ty - fy * 0.1,
               sample.bearingDeg,
-              0.8,
-              carWidthM * 0.82
+              0.7,
+              carWidthM * 0.48
             ),
           ],
         },
       });
+      for (const side of [-1, 1]) {
+        const lx = tx - fx * 0.25 + rx * (side * carWidthM * 0.32);
+        const ly = ty - fy * 0.25 + ry * (side * carWidthM * 0.32);
+        carriageFeatures.push({
+          type: 'Feature',
+          properties: {
+            role: 'taillight-lamp',
+            color: '#ef4444',
+            base: 2.65,
+            height: 3.2,
+          },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              orientedBoxRing(lx, ly, sample.bearingDeg, 0.45, 0.75),
+            ],
+          },
+        });
+      }
     }
   }
 

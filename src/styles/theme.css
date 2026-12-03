@@ -1092,7 +1092,7 @@ body,
 
 .g3d-setup-card {
   width: 100%;
-  max-width: 470px;
+  max-width: 520px;
   padding: 18px 20px;
 }
 
@@ -1102,15 +1102,38 @@ body,
   gap: 10px;
 }
 
-.g3d-steps {
-  margin: 12px 0;
-  padding-left: 18px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
+.g3d-options-box {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.g3d-option-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--pill-bg);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.g3d-option-item strong {
+  color: var(--text-primary);
+}
+
+.g3d-option-item p {
+  margin: 4px 0 0;
+}
+
+.g3d-privacy-note {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 .g3d-key-form {

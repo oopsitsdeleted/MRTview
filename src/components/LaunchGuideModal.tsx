@@ -179,6 +179,19 @@ export function LaunchGuideModal({
             </span>
           </div>
         </div>
+        <div
+          style={{
+            fontSize: 10.5,
+            color: 'var(--text-muted)',
+            marginTop: 6,
+            lineHeight: 1.4,
+          }}
+        >
+          Tip: <strong>Satellite AR</strong> runs 100% free with zero API key. Tap{' '}
+          <strong>Satellite AR → Real 3D</strong> in the top bar to enable photo-textured
+          Google 3D Singapore using a free <strong>Maps Demo Key</strong> or Google Cloud
+          key (1,000 free loads/mo).
+        </div>
 
         {/* ONE-SHOT AVERAGED LOCATION CHECK */}
         <div className="sheet-section" style={{ marginTop: 12 }}>

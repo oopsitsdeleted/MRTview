@@ -1,65 +1,81 @@
 # MRTview — 3D Underground Singapore MRT Viewer (Sensor-Only, No GPS)
 
-A mobile-first 3D street-level underground viewer for Singapore's MRT network that tracks your train through tunnels using **only your phone's IMU sensors (accelerometer + gyroscope)** locked onto Singapore's real fixed rail geometry — **zero GPS**.
+A mobile-first 3D street-level viewer for Singapore's MRT network that feels like looking straight through the tunnel ceiling while underground — tracking your train across **all 8 Singapore MRT lines (169 real curved OpenStreetMap track segments, excluding LRT)** using **only your phone's IMU sensors (accelerometer + gyroscope)** locked onto fixed rail geometry (**zero GPS during the ride**).
 
 **Live App (HTTPS for phone sensors):** https://oopsitsdeleted.github.io/MRTview/
 
 ---
 
-## How It Works (Zero-GPS Underground Tracking)
+## Key Features
 
-General dead-reckoning by double-integrating a smartphone accelerometer drifts hundreds of meters within a minute because even a $1^\circ$ tilt leaks $0.17\text{ m/s}^2$ of gravity. An underground MRT train, however, obeys strong physical constraints that **MRTview** fuses inside a real-time **1D Rail-Constrained Sensor Fusion Engine** (`src/sensors/`):
+### 1. Two 3D Viewing Engines — Photo-Textured `Real 3D` + Free `Satellite AR`
+- **Google Photorealistic 3D (`Real 3D` — Optional Key):** Streams real aerial photo-textured Google Earth 3D Singapore (real HDB facades, malls, trees, Marina Bay Sands, viaducts) via Google Maps `maps3d` (`<gmp-map-3d>`), paired with **articulated 3D SMRT `.glb` train models** (`Model3DElement`), glowing X-ray track lines, and an X-ray train silhouette (`drawsOccludedSegments: true`) that stays visible even beneath skyscrapers.
+- **Minimal-AR `Satellite AR` (100% Free, Zero API Key Default):** High-resolution Esri World Imagery satellite ground paired with sleek, understated translucent architectural glass & concrete volumes (respecting real OSM `colour` tags, subtle ambient-occlusion ground shadows, zero cartoonish painted stickers, zero Z-fighting, and upright viewport-aligned road labels).
+- **OneMap HD & Vector AR:** One-tap toolbar cycling between `Satellite AR`, `Real 3D`, `OneMap HD` (official SLA Singapore basemap), and `Vector AR` (OpenFreeMap / OSM), plus **Daylight** and **Night** themes.
 
-1. **1D Fixed-Track Spline Constraint ($s \in [0, L]$):** Instead of estimating free 3D coordinates, the filter tracks a single scalar arc-length $s$ along the real curved tunnel geometry between adjacent stations (typically 800 m – 2.5 km, ~90–180 s between resets).
-2. **Magnetometer-Free Tilt Compensation (`orientation.ts`):** Steel train carriages and DC traction rails severely distort phone compasses ($30^\circ\text{–}90^\circ$). We ignore the magnetometer completely and use gyroscope-fused tilt (`beta`, `gamma`) to project linear acceleration cleanly onto the horizontal plane.
-3. **Automatic Forward-Axis Lock (`axisLock.ts`):** Passengers sit forward, sideways, or backwards. During the first ~1 second of departure traction, the filter integrates horizontal acceleration to lock automatically onto the train's longitudinal forward vector $\hat{\mathbf{u}}_{\text{fwd}}$.
-4. **Zero-Velocity Updates (ZUPT) & Station Snapping (`zupt.ts`, `railFilter.ts`):** During every station dwell, low acceleration variance and quiet rail-rumble energy trigger ZUPT — snapping speed to `0`, recalibrating resting MEMS accelerometer bias on the spot, and locking position cleanly to the exact station platform so drift never accumulates across stops.
-5. **Gyroscope Tunnel-Curvature Matching (`railFilter.ts`):** Unlike compasses, gyroscopes are immune to steel/electromagnetic interference. On curved tunnels, measured horizontal yaw rate ($\omega_z \approx v \cdot \kappa(s)$) is matched against the precomputed spline curvature profile $\kappa(s)$ with forward-safe damped nudges to tighten mid-tunnel tracking.
-6. **Hand-Jitter Outlier Gating:** High-frequency phone shakes and rapid tilting ($|\mathbf{a}| > 2.35\text{ m/s}^2$ or tilt rate $> 1.25\text{ rad/s}$) are gated out so the train speed and 3D camera coast smoothly.
+### 2. Super-Low Road-Hugging Street 3D Camera (`ROAD CAM`)
+- Places MapLibre's WebGL camera eye super low (`pitch ~81.2°`, `zoom ~18.65`, ~30 m above tarmac) and smoothly snaps the camera eye onto the **nearest open surface road** from OpenFreeMap's `transportation` layer (skipping underground `brunnel=tunnel` road tunnels) while keeping the lens aimed directly at the MRT train ahead.
+- When the train passes underneath a mall or skyscraper, only blocking sightline buildings smoothly shift to translucent X-ray glass (`0.18` opacity) alongside subtle Z-axis altitude breathing.
+- Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
 
-### Architecture
+### 3. Sleek Articulated 3D SMRT Train Design (`.glb` + MapLibre)
+- Redesigned rolling stock inspired by Singapore's iconic **SMRT C151 / R151** silhouette: matte charcoal-black lower skirt & upper body, crisp horizontal line-colored waist stripe, smooth curved brushed-silver metallic roof with low-profile HVAC pods, recessed black cab windshield framed by a brushed-silver arch & white SMRT crest plaque, 2+2 LED headlights/taillights, dark rubber gangways, and tinted passenger windows showing subtle emerald-green interior seats.
+- Reproducible zero-dependency `.glb` builder ([scripts/generate-train-glb.mjs](scripts/generate-train-glb.mjs)) outputs 12 PBR glTF 2.0 models (`public/models/mrt-cab-<LINE>.glb` & `mrt-mid-<LINE>.glb`) served directly from your origin with zero CORS issues.
 
-```mermaid
-flowchart TD
-    LIVE["Phone Web IMU (60 Hz)\nDeviceMotion + DeviceOrientation"] --> ORIENT["Tilt Compensation\n(Magnetometer-Free)"]
-    SIM["Virtual CBTC Train Simulator\n(Noisy Tilted IMU + Hand Shake Test)"] --> ORIENT
-    ORIENT --> AXIS["Auto Forward-Axis Lock\n(Departure Alignment)"]
-    AXIS --> ZUPT["ZUPT & Rail-Rumble Detector"]
-    AXIS --> EKF["1D Rail Filter + Gyro Curve Matcher\n(Monotonic s, v, MEMS bias)"]
-    ZUPT --> EKF
-    DATA["Bundled SG MRT Network\n(DTL, CCL/CCL6, NEL, TEL, NSL, EWL)"] --> SPLINE["Arc-Length Spline & Curvature k(s)\n+ Line-Authentic 3D Rolling Stock"]
-    SPLINE <--> EKF
-    SPLINE --> MAP["MapLibre GL JS 3D Scene\nSatellite 3D / OneMap HD / OSM Vector"]
-    ZONING["Baked SG District Zoning\n(42 Corridor Zones)"] --> MAP
-    CAM["Smart Building-Avoiding\nCinematic Camera Director"] --> MAP
-    EKF --> MAP
-    EKF --> HUD["Game HUD, Jump-to-Station\n& Live IMU Telemetry Sparklines"]
-```
+### 4. Complete 2026 Singapore MRT Network (169 / 169 Real Curved OSM Tracks)
+- **All 8 MRT lines/branches (excluding LRT):**
+  - **NSL** (NS1 Jurong East – NS28 Marina South Pier)
+  - **EWL** (EW1 Pasir Ris – EW33 Tuas Link) + **CGL** (Changi Airport Branch)
+  - **DTL** (DT1 Bukit Panjang – DT35 Expo)
+  - **CCL** (Full 30-station closed 2026 **CCL6** orbital loop incl. Keppel, Cantonment & Prince Edward Rd) + **CCE** (Dhoby Ghaut Branch)
+  - **NEL** (NE1 HarbourFront – NE18 Punggol Coast)
+  - **TEL** (TE1 Woodlands North – TE29 Bayshore)
+- **Zero point-to-point fallbacks:** [scripts/fetch-mrt-tracks.mjs](scripts/fetch-mrt-tracks.mjs) stitches directly from OpenStreetMap's ordered single-track `relation["route"="subway"]` geometry (eliminating twin-track crossover tangling) and snaps station coordinates onto the true viaduct/tunnel centerlines.
+
+### 5. Single-Page Launch Guide, 1-Shot Location Picker & Mid-Tunnel Lockout
+- On first launch (or anytime via **? Start**), a single-page quick-start dialog shows 3-step instructions, a **Detect Nearby MRT (1-Shot Location)** button that collects inverse-variance weighted location samples for ~2.5 s and immediately stops watching geolocation (zero GPS during the ride), nearby station quick-picks, automatic **Interchange Line pills** (e.g., Bishan `NSL`/`CCL`; Marina Bay `NSL`/`CCL`/`TEL`), and direction selection.
+- If you're currently **between MRT stations or already moving**, Live Ride locks out with a clear prompt to **Retry once stopped at an MRT station** so initial speed & MEMS bias calibrate accurately at `0 m/s`.
 
 ---
 
-## Visual & Gameplay Features
+## Enabling Google Photorealistic 3D (`Real 3D`) — Maps Demo Key vs Cloud Key
 
-- **Low-Altitude Street 3D Camera + Building Avoidance (`cameraDirector.ts`):**
-  - Default **Street 3D** camera skims near street and rooftop level (`pitch: 79.5°`, `maxPitch: 85°`) and scans nearby 3D building footprints at ~4.5 Hz.
-  - When the train passes beneath a mall or skyscraper (e.g., ION Orchard, Suntec City, Marina Bay Sands), the camera smoothly orbits sideways (`-58°` to `+58°`) into the clearest street canyon instead of blindly clipping through walls.
-  - Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
-- **Satellite 3D + Baked Singapore District Zoning (`textures.ts`, `sg-zoning.json`, `styles.ts`):**
-  - High-resolution **Esri World Imagery** satellite ground tiles paired with procedurally generated 128×128 Singapore facade and dedicated **rooftop cap** textures (Daylight & Night):
-    - **CBD Financial Core:** Blue-silver & bronze-emerald glass skyscrapers with biophilic green sky-terraces and HVAC/chiller rooftops.
-    - **HDB Heartlands Towns** *(Toa Payoh, Bishan, Serangoon, Sengkang, Punggol, Tampines, Bedok, Woodlands, Marine Parade, etc.)*: Cream/terracotta & white/teal BTO HDB blocks with grey water tanks and blue **SolarNova** solar panel rooftops.
-    - **Heritage Conservation Enclaves** *(Chinatown, Little India, Kampong Glam, Tiong Bahru, Katong)*: Pastel shophouses with terracotta clay tile roofs.
-    - **Condo & Greenbelt Estates** *(Holland Village, Botanic Gardens, Upper Thomson, Bukit Timah)*: Cantilevered condo balconies with tropical planters and turquoise rooftop lap pools.
-  - One-tap HUD toggle between **Satellite 3D**, **OneMap HD** (official SLA Singapore basemap), and **3D Vector** (OpenFreeMap / OSM), plus **Daylight** and **Night** lighting.
-- **Authentic Singapore MRT Rolling Stock (`spline.ts`):**
-  - **DTL:** 3-car Bombardier MOVIA C951 (white + royal blue & cyan)
-  - **CCL:** 3-car Alstom Metropolis C830C (silver + SMRT amber-orange, incl. 2026 **CCL6** closed loop)
-  - **TEL:** 4-car Kawasaki-CRRC CT251 (5-door rhythm + brown & gold)
-  - **NEL:** 6-car Alstom Metropolis C751C (pearl white + SBS purple & crimson, up to Punggol Coast)
-  - **NSL / EWL:** 6-car Alstom Movia R151 (white + crimson-red & emerald-green twin stripes)
-- **Built-In Tester Tools:**
-  - **Jump Stn** popover to teleport directly to any station on the active line (labeled with its Singapore district zone)
-  - **1x / 2x / 4x** playback speed, **Shake** hand-jitter stress test, and **IMU Telemetry Drawer** with live Canvas sparklines and passenger phone yaw/tilt sliders.
+`Satellite AR`, `OneMap HD`, and `Vector AR` all work **100% free with zero API keys**. To unlock real aerial photo-textured Google 3D buildings in **`Real 3D`** mode, you have two options:
+
+### Option A — Google Maps Demo Key (Fastest · No Credit Card Required)
+Google Maps Platform provides a **Maps Demo Key** for personal prototyping and local testing without entering billing or credit card details:
+1. Sign in with a personal **`@gmail.com`** account (Google Workspace / corporate accounts are usually ineligible) at [Google Maps Platform — Get Started](https://developers.google.com/maps/get-started) and generate a **Maps Demo Key**.
+2. In **MRTview**, tap **Satellite AR → Real 3D** in the top toolbar (or open the **IMU** drawer) and paste the key into the **Google Photorealistic 3D Key** field.
+
+**Important caveats for Maps Demo Keys:**
+- **Dev / local prototyping only:** Demo keys have strict low-volume rate limits and are not intended for public production traffic on GitHub Pages.
+- **Never commit a demo key to Git:** Pasting it inside the app saves it strictly in your own browser's `localStorage`.
+- **Possible `maps3d` Enterprise SKU restriction:** While Maps Demo Keys cover the core Maps JavaScript API, Google may restrict Photorealistic 3D (`maps3d`) on some accounts to a standard billed Cloud project (Option B below). If rejected, MRTview displays the exact error and lets you switch back to free **Satellite AR** in one click.
+
+### Option B — Standard Google Cloud Free Tier (1,000 Free 3D Loads / Month)
+1. In [Google Cloud Console](https://console.cloud.google.com/google/maps-apis/api-list), create a project and enable **Maps JavaScript API** and **Map Tiles API**.
+2. Restrict the API key by **HTTP Referrer** (e.g. `http://localhost:5173/*` and `https://<your-username>.github.io/MRTview/*`).
+3. Set a **daily quota cap** (e.g., **30 root-tile loads/day** = ~900/month) under **Map Tiles API → Quotas** so usage stays safely inside Google's **1,000 free 3D loads/month** cap and never bills you.
+4. Paste the key into the app's **Real 3D** setup card (stored locally in `localStorage`) — or for your own private build, place `VITE_GOOGLE_MAPS_API_KEY=your_key` in a local `.env.local` file (gitignored).
+
+---
+
+## How Zero-GPS Underground Sensor Fusion Works
+
+General smartphone dead-reckoning drifts hundreds of meters in under a minute because a $1^\circ$ tilt leaks $0.17\text{ m/s}^2$ of gravity. Underground MRT trains obey strict physical constraints fused inside `src/sensors/`:
+
+1. **1D Fixed-Track Spline ($s \in [0, L]$):** Tracks a single scalar arc-length $s$ along the real curved OSM track between adjacent stations (~0.9–2.4 km between ZUPT resets).
+2. **Magnetometer-Free Tilt Compensation (`orientation.ts`):** Steel carriages and DC traction power heavily distort compasses ($30^\circ\text{–}90^\circ$). We ignore the magnetometer and use gyroscope-fused tilt (`beta`, `gamma`) to extract horizontal linear acceleration.
+3. **Automatic Forward-Axis Lock (`axisLock.ts`):** Works whether you sit facing forward, sideways, or backwards — locks onto the train's launch vector $\hat{\mathbf{u}}_{\text{fwd}}$ during the first ~1 s of departure.
+4. **ZUPT, MEMS Bias Tracking & Rail-Rumble Cruise-Keeper (`zupt.ts`, `railFilter.ts`):** Station stops snap speed to `0`, recalibrate resting MEMS accelerometer bias, and lock position to the exact platform (`0 m` drift). Mid-tunnel broadband rail vibration prevents tiny hand-tilt drift from decaying cruise speed prematurely.
+5. **Gyroscope Tunnel-Curvature Matching (`railFilter.ts`):** Matches measured horizontal yaw rate ($\omega_z \approx v \cdot \kappa(s)$) against the precomputed OSM spline curvature $\kappa(s)$.
+6. **Hand-Shake Outlier Gating:** High-jerk hand shakes ($|\mathbf{a}| > 2.35\text{ m/s}^2$ or rapid tilt $> 1.25\text{ rad/s}$) are gated so the train coasts smoothly.
+
+### Tips for Testing IRL on the MRT
+- **Use HTTPS:** iOS Safari and Android Chrome require HTTPS for `DeviceMotionEvent` — open the GitHub Pages URL or run `npm run dev:https` over local Wi-Fi.
+- **Start stopped at a platform** (e.g., `NS18 Braddell` towards Marina South Pier for a 100% underground test, or towards Jurong East to ride underground-to-elevated).
+- **Hold the phone reasonably steady** during the first 2 seconds of departure (any viewing angle works).
+- **One-tap live rescues:** Use **Hold** during unscheduled mid-tunnel signal stops, **Snap Next** if drift builds on a long hop (e.g. Bishan → Ang Mo Kio), or **Recal Axis** if you turn your body/seat.
 
 ---
 
@@ -67,44 +83,48 @@ flowchart TD
 
 ```text
 MRTview/
-├── .github/workflows/deploy.yml   # Automated GitHub Pages CI/CD (test -> build -> deploy)
+├── .github/workflows/deploy.yml      # Automated GitHub Pages CI/CD (test -> build -> deploy)
 ├── public/
-│   ├── manifest.json              # Installable PWA manifest
-│   └── sw.js                      # Offline tile-caching Service Worker (Esri, OneMap, OpenFreeMap)
+│   ├── manifest.json                 # Installable PWA manifest
+│   ├── sw.js                         # Offline tile-caching Service Worker
+│   └── models/mrt-{cab,mid}-*.glb    # 12 sleek PBR glTF 2.0 3D SMRT train models
 ├── scripts/
-│   └── fetch-mrt-tracks.mjs       # Reproducible OSM Overpass subway track stitcher & smoother
+│   ├── fetch-mrt-tracks.mjs          # Ordered OSM Overpass `route=subway` track builder (169/169 segs)
+│   └── generate-train-glb.mjs        # Reproducible glTF 2.0 (.glb) SMRT 3D train generator
 └── src/
     ├── data/
-    │   ├── mrt-network.json       # Bundled 2026 SG underground MRT splines (123 segments across 6 lines)
-    │   ├── sg-landmarks.json      # Offline Singapore overhead surface landmark index
-    │   └── sg-zoning.json         # Baked lightweight Singapore district zoning (42 corridor zones)
+    │   ├── mrt-network.json          # Complete 2026 SG MRT splines (8 lines, 169 OSM curved segments)
+    │   ├── sg-landmarks.json         # Offline Singapore overhead surface landmark index
+    │   └── sg-zoning.json            # Baked Singapore corridor district zoning
     ├── track/
-    │   ├── types.ts               # Network, station, route & TrackPose interfaces
-    │   ├── spline.ts              # Arc-length spline, curvature k(s) & sculpted 3D rolling stock GeoJSON
+    │   ├── types.ts                  # Network, station, route & TrackPose interfaces
+    │   ├── spline.ts                 # Arc-length spline, curvature k(s), 3D train GeoJSON & GLB car poses
     │   └── __tests__/spline.test.ts
     ├── sensors/
-    │   ├── types.ts               # IMU sample, FusionSnapshot & simulator types
-    │   ├── orientation.ts         # Magnetometer-free tilt compensation
-    │   ├── axisLock.ts            # Automatic sideways/backwards forward-axis lock
-    │   ├── zupt.ts                # Zero-Velocity Update & rail-rumble vibration detector
-    │   ├── railFilter.ts          # 1D rail fusion engine + forward-safe gyro curve matching
-    │   ├── deviceSensors.ts       # Web DeviceMotion/DeviceOrientation + iOS permission + Wake Lock
-    │   ├── simulator.ts           # 60 Hz CBTC physics train & noisy tilted smartphone IMU generator
+    │   ├── orientation.ts            # Magnetometer-free tilt compensation
+    │   ├── axisLock.ts               # Automatic sideways/backwards forward-axis lock
+    │   ├── zupt.ts                   # Zero-Velocity Update & rail-rumble detector
+    │   ├── railFilter.ts             # 1D rail fusion engine + cruise-keeper + gyro curve matching
+    │   ├── deviceSensors.ts          # Web DeviceMotion/DeviceOrientation + iOS permission + Wake Lock
+    │   ├── simulator.ts              # 60 Hz CBTC physics train & noisy tilted smartphone IMU simulator
     │   └── __tests__/railFilter.test.ts
-    ├── map/
-    │   ├── textures.ts            # Procedural 128x128 Singapore facades, rooftops & MRT window textures
-    │   ├── zoning.ts              # Fast offline corridor zone resolver
-    │   ├── styles.ts              # MapLibre GL v5 styles (Satellite 3D, OneMap HD, OSM 3D Vector)
-    │   ├── cameraDirector.ts      # Building-avoiding cinematic side-orbit camera director
-    │   ├── MRTMapView.tsx         # 60 FPS WebGL 2 MapLibre 3D scene
-    │   └── __tests__/cameraDirector.test.ts
     ├── services/
-    │   └── onemap.ts              # Offline landmark resolver + optional OneMap REST reverse geocoder
-    ├── components/
-    │   ├── GameHud.tsx            # Speedometer, G-meter, zone/overhead banners & Jump-to-Station UI
-    │   ├── RouteSelectorSheet.tsx # Line/station/direction picker & scenic presets
-    │   └── SensorDebugDrawer.tsx  # Live Canvas IMU sparklines, orientation sliders & OneMap token input
-    └── styles/theme.css           # Daylight & Night frosted-glass HUD styles
+    │   ├── stationLocator.ts         # 1-shot inverse-variance location averager & mid-tunnel lockout
+    │   ├── onemap.ts                 # Offline landmark resolver + optional OneMap REST reverse geocoder
+    │   └── __tests__/stationLocator.test.ts
+    ├── map/
+    │   ├── google3d.ts               # On-demand Google Maps `maps3d` loader & localStorage key helper
+    │   ├── GoogleMap3DView.tsx       # Photorealistic 3D Singapore + GLB SMRT trains + X-ray overlay
+    │   ├── styles.ts                 # Minimal-AR Satellite AR, OneMap HD & Vector AR MapLibre styles
+    │   ├── textures.ts               # SMRT carriage side window/seat textures
+    │   ├── cameraDirector.ts         # Super-low Road-Hugging Street 3D camera + selective X-ray glass
+    │   ├── MRTMapView.tsx            # 60 FPS WebGL 2 MapLibre 3D viewer
+    │   └── __tests__/cameraDirector.test.ts
+    └── components/
+        ├── LaunchGuideModal.tsx      # Single-page first-launch guide, 1-shot GPS picker & lockout UI
+        ├── GameHud.tsx               # Speedometer, ROAD CAM badge, G-meter & cross-line Jump Stn
+        ├── RouteSelectorSheet.tsx    # Line/station/direction picker & scenic presets
+        └── SensorDebugDrawer.tsx     # Live IMU sparklines, orientation sliders & API key settings
 ```
 
 ---
@@ -113,10 +133,14 @@ MRTview/
 
 ```bash
 npm install
-npm run dev          # Local dev server at http://localhost:5173/
-npm run dev:https    # HTTPS LAN dev server for live iPhone/Android IMU sensors
-npm test             # Run Vitest suite (track splines, camera director, 1D IMU fusion)
-npm run build        # TypeScript check + GitHub Pages production bundle (base: /MRTview/)
+npm run dev                     # Local dev server at http://localhost:5173/
+npm run dev:https               # HTTPS LAN dev server for live iPhone/Android IMU sensors
+npm test                        # Run Vitest suite (23 tests across 5 suites)
+npm run build                   # TypeScript check + GitHub Pages production bundle (base: /MRTview/)
+
+# Optional data/asset regeneration scripts:
+node scripts/fetch-mrt-tracks.mjs      # Refresh all 169 MRT segments from OSM Overpass
+node scripts/generate-train-glb.mjs    # Regenerate all 12 SMRT 3D .glb train models
 ```
 
 ### Deploying to GitHub Pages
@@ -125,7 +149,8 @@ Push to `main` and ensure **Settings → Pages → Build and deployment → Sour
 ---
 
 ## Attributions & License
-- **Satellite Imagery:** © Esri, Maxar, Earthstar Geographics
-- **3D Buildings & Vector Data:** © OpenStreetMap contributors via OpenFreeMap
+- **Photorealistic 3D Tiles (Optional `Real 3D` Mode):** Google Maps Platform (`maps3d`)
+- **Satellite Imagery (`Satellite AR`):** © Esri, Maxar, Earthstar Geographics
+- **3D Buildings, Roads & MRT Rail Geometry:** © OpenStreetMap contributors via OpenFreeMap & Overpass
 - **Singapore Map Tiles & Optional Reverse Geocoding:** OneMap © contributors | Singapore Land Authority
 - **License:** [MIT](LICENSE)

@@ -271,18 +271,31 @@ export function SensorDebugDrawer({
       )}
 
       {/* OPTIONAL GOOGLE PHOTOREALISTIC 3D KEY */}
-      <div style={{ marginBottom: 10 }}>
+      <div style={{ marginBottom: 12 }}>
         <label className="sheet-label" htmlFor="gmaps-key-input">
-          Google Photorealistic 3D API Key (Real Photo-Textured Singapore)
+          Google Photorealistic 3D Key (Real 3D Mode)
         </label>
         <input
           id="gmaps-key-input"
           type="password"
           className="hud-input"
-          placeholder="Optional — unlocks Google Earth photo-textured 3D buildings"
+          placeholder="Paste Maps Demo Key or Cloud API Key (AIza...)"
           value={googleMapsKey}
           onChange={(e) => onChangeGoogleMapsKey(e.target.value)}
         />
+        <div
+          style={{
+            fontSize: 10,
+            color: 'var(--text-muted)',
+            marginTop: 5,
+            lineHeight: 1.45,
+          }}
+        >
+          Supports a free personal-Gmail <strong>Maps Demo Key</strong> (no credit card;
+          dev/low-volume quotas) or a Google Cloud key with{' '}
+          <strong>Maps JavaScript API</strong> + <strong>Map Tiles API</strong> (1,000
+          free 3D loads/mo — set a ~30/day cap). Stored in <code>localStorage</code> only.
+        </div>
       </div>
 
       {/* OPTIONAL ONEMAP TOKEN */}
