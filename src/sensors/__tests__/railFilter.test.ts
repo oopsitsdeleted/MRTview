@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import networkRaw from '../../data/mrt-network.json';
-import { buildActiveRoute, compileSegment, localXYToLngLat } from '../../track/spline';
+import {
+  buildActiveRoute,
+  compileSegment,
+  distanceMeters,
+  localXYToLngLat,
+  sampleTrainCarPoses,
+} from '../../track/spline';
 import type { ActiveRoute, MrtNetworkData, Station } from '../../track/types';
 import { OrientationProcessor } from '../orientation';
 import { RailFusionEngine } from '../railFilter';
@@ -288,5 +294,65 @@ describe('1D Rail-Constrained Sensor Fusion Engine (No GPS)', () => {
     expect(engine.getSnapshot().segmentIndex).toBe(3);
     expect(maxSpeedAfterJump).toBeGreaterThan(45);
     expect(minMidAccel).toBeGreaterThan(-0.35);
+  });
+
+  it('glides smoothly to a perfect stop right on each station platform (< 1 m shortfall) and centers the trainset on the station', () => {
+    const cases: Array<[string, string]> = [
+      ['DTL', 'DT15'],
+      ['NSL', 'NS18'],
+      ['CCL', 'CC29'],
+      ['NEL', 'NE12'],
+    ];
+
+    for (const [lineId, startCode] of cases) {
+      const line = NETWORK.lines.find((l) => l.id === lineId)!;
+      const route = buildActiveRoute(line, startCode, 'forward');
+      const sim = new VirtualMrtSimulator(route);
+      const engine = new RailFusionEngine(route);
+
+      let prevEngSeg = 0;
+      let maxEngS = 0;
+      let prevSimSeg = 0;
+      let maxSimS = 0;
+      let arrivedCount = 0;
+
+      for (let i = 0; i < 60 * 240; i++) {
+        const sample = sim.step(1 / 60);
+        const gt = sim.getGroundTruth();
+        const snap = engine.step(sample);
+
+        if (gt.segmentIndex === prevSimSeg) {
+          maxSimS = Math.max(maxSimS, gt.s);
+        } else {
+          const seg = route.segments[prevSimSeg];
+          expect(seg.lengthM - maxSimS).toBeLessThan(0.5);
+          prevSimSeg = gt.segmentIndex;
+          maxSimS = 0;
+        }
+
+        if (snap.segmentIndex === prevEngSeg) {
+          maxEngS = Math.max(maxEngS, snap.s);
+        } else {
+          const seg = route.segments[prevEngSeg];
+          expect(seg.lengthM - maxEngS).toBeLessThan(1.0);
+          arrivedCount++;
+          prevEngSeg = snap.segmentIndex;
+          maxEngS = 0;
+        }
+      }
+
+      expect(arrivedCount).toBeGreaterThanOrEqual(2);
+
+      // Verify trainset is centered symmetrically on the station platform when docked (s = 0)
+      const dockedSeg = route.segments[1];
+      const cars = sampleTrainCarPoses(route, 1, 0);
+      const avgLng = cars.reduce((sum, c) => sum + c.lng, 0) / cars.length;
+      const avgLat = cars.reduce((sum, c) => sum + c.lat, 0) / cars.length;
+      const centerErrM = distanceMeters(
+        [avgLng, avgLat],
+        [dockedSeg.fromStation.lng, dockedSeg.fromStation.lat]
+      );
+      expect(centerErrM).toBeLessThan(5.0);
+    }
   });
 });

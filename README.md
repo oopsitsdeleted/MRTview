@@ -6,6 +6,40 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 
 ---
 
+## Showcase
+
+### Google Photorealistic 3D (`Real 3D` — Desktop & Mobile Front-Row View)
+
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <img src="docs/screenshots/real-3d-desktop.jpg" alt="MRTview Real 3D Desktop — 6-car NSL Alstom Movia R151 at NS18 Braddell with photo-textured Toa Payoh HDBs" />
+      <br /><sub><b>Real 3D (Desktop):</b> 6-car NSL R151 departing <code>NS18 Braddell</code> toward <code>NS19 Toa Payoh</code> with photo-textured 3D HDB blocks &amp; X-ray MRT track.</sub>
+    </td>
+    <td width="28%" valign="top">
+      <img src="docs/screenshots/real-3d-mobile.jpg" alt="MRTview Real 3D Mobile Portrait — 6-car NEL Alstom C851E along Serangoon Rd at 66 km/h" />
+      <br /><sub><b>Real 3D (Mobile):</b> Decluttered front-row HUD tracking a 6-car NEL train down Serangoon Rd at 66 km/h.</sub>
+    </td>
+  </tr>
+</table>
+
+### Free Zero-API-Key `Satellite AR` + `ROAD CAM` (Three.js Blender `.glb` Rolling Stock)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/satellite-ar-r151.png" alt="MRTview Satellite AR — Enhanced 6-car Blender Alstom Movia R151 cruising along Toa Payoh" />
+      <br /><sub><b>Satellite AR + ROAD CAM:</b> Enhanced 6-car Blender R151 <code>.glb</code> trainset (sculpted cab nose, glowing headlights, HVAC roof, rubber gangways) cruising <code>NS18 Braddell → NS19 Toa Payoh</code>.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/station-docked-dtl.png" alt="MRTview Satellite AR — 3-car DTL Bombardier C951 docked dead-center at DT16 Bayfront under Marina Bay Sands" />
+      <br /><sub><b>Exact Platform Docking + X-Ray:</b> 3-car DTL C951 stopped dead-center at <code>DT16 Bayfront</code> beneath Marina Bay Sands with selective X-ray glass towers.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Key Features
 
 ### 1. Two 3D Viewing Engines — Photo-Textured `Real 3D` + Free `Satellite AR`
@@ -141,7 +175,7 @@ MRTview/
 npm install
 npm run dev                     # Local dev server at http://localhost:5173/
 npm run dev:https               # HTTPS LAN dev server for live iPhone/Android IMU sensors
-npm test                        # Run Vitest suite (23 tests across 5 suites)
+npm test                        # Run Vitest suite (24 tests across 5 suites)
 npm run build                   # TypeScript check + GitHub Pages production bundle (base: /MRTview/)
 
 # Optional data/asset regeneration scripts:

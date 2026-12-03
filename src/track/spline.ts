@@ -392,14 +392,23 @@ function sampleWithOffset(
     }
   }
   while (pos > route.segments[idx].lengthM) {
-    pos -= route.segments[idx].lengthM;
+    const segLen = route.segments[idx].lengthM;
     if (idx + 1 < route.segments.length) {
+      pos -= segLen;
       idx += 1;
     } else if (route.isLoop) {
+      pos -= segLen;
       idx = 0;
     } else {
-      pos = route.segments[idx].lengthM;
-      break;
+      // Cleanly extrapolate lead cars past the final terminus along its exit tangent
+      // so trains centered at the terminus platform never stack cars on top of each other!
+      const overshoot = pos - segLen;
+      const endSample = sampleCompiledSegment(route.segments[idx], segLen);
+      const rad = (endSample.bearingDeg * Math.PI) / 180;
+      const x = endSample.x + Math.sin(rad) * overshoot;
+      const y = endSample.y + Math.cos(rad) * overshoot;
+      const [lng, lat] = localXYToLngLat(x, y);
+      return { ...endSample, x, y, lng, lat, s: segLen, progress: 1 };
     }
   }
   return sampleCompiledSegment(route.segments[idx], pos);
@@ -576,19 +585,27 @@ export interface TrainCarPose3D {
   ring: [number, number][];
 }
 
-/** Sample exact articulated carriage poses along the curved track for Blender GLB models */
+/** Sample exact articulated carriage poses centered symmetrically on `s` along the curved track */
 export function sampleTrainCarPoses(
   route: ActiveRoute,
   segmentIndex: number,
   s: number
 ): TrainCarPose3D[] {
   const stock = getRollingStockForLine(route.line.id);
-  // Matches 21.4 m Blender GLB * 1.02 scale (~21.8 m body) with inter-car rubber gangway bellows kissing cleanly
+  // Matches 21.4 m Blender GLB * 1.02 scale (~21.8 m body) with inter-car rubber gangway bellows kissing cleanly.
+  // Centered symmetrically around `s` so when the train docks at a station (s = 0 or s = lengthM),
+  // the exact midpoint of the train sits directly over the station platform marker!
   const carSpacingM = 22.3;
+  const halfSpanM = ((stock.carCount - 1) * 0.5) * carSpacingM;
   const out: TrainCarPose3D[] = [];
 
   for (let c = 0; c < stock.carCount; c++) {
-    const sample = sampleWithOffset(route, segmentIndex, s, -c * carSpacingM);
+    const sample = sampleWithOffset(
+      route,
+      segmentIndex,
+      s,
+      halfSpanM - c * carSpacingM
+    );
     out.push({
       lng: sample.lng,
       lat: sample.lat,
@@ -635,12 +652,13 @@ export function buildTrainRenderGeoJSON(
   const stock = getRollingStockForLine(route.line.id);
   const { carCount, carLengthM, carWidthM } = stock;
   const carSpacingM = carLengthM + 1.4;
+  const halfSpanM = ((carCount - 1) * 0.5) * carSpacingM;
 
   const carriageFeatures: GeoJSON.Feature[] = [];
   const windowFeatures: GeoJSON.Feature[] = [];
 
   for (let c = 0; c < carCount; c++) {
-    const offset = -c * carSpacingM;
+    const offset = halfSpanM - c * carSpacingM;
     const sample = sampleWithOffset(route, segmentIndex, s, offset);
     const rad = (sample.bearingDeg * Math.PI) / 180;
     const fx = Math.sin(rad);
@@ -978,7 +996,7 @@ export function buildTrainRenderGeoJSON(
   }
 
   // Headlight beam stretching ahead of the lead car (scales gently with speed)
-  const lead = sampleWithOffset(route, segmentIndex, s, 0);
+  const lead = sampleWithOffset(route, segmentIndex, s, halfSpanM);
   const beamLen = 40 + Math.min(72, speedMps * 3.3);
   const rad = (lead.bearingDeg * Math.PI) / 180;
   const fx = Math.sin(rad);

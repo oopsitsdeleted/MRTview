@@ -37,10 +37,12 @@ export class RailFusionEngine {
   private v = 0;
   private phase: MotionPhase = 'DOCKED';
 
-  // Estimated horizontal resting bias (updated continuously during ZUPT dwells)
+  // Estimated horizontal resting bias (updated continuously during ZUPT dwells
+  // via a ~0.5 s delayed ring buffer so departure launch ramps NEVER leak into bias!)
   private biasHx = 0;
   private biasHy = 0;
   private biasFwd = 0;
+  private readonly biasDelayBuf: Array<{ hx: number; hy: number }> = [];
 
   // 2-stage cascaded low-pass filter on forward acceleration (~0.75 Hz cutoff)
   private lpf1 = 0;
@@ -49,8 +51,10 @@ export class RailFusionEngine {
 
   // Launch & braking timers
   private launchImpulseSec = 0;
+  private pendingLaunchDv = 0;
   private postArrivalCooldownSec = 0;
   private hadBrakingThisSeg = false;
+  private brakeDecelEst = 0.85;
   private movingTimeThisSeg = 0;
   private manualHold = false;
   private stationArrivals = 0;
@@ -94,12 +98,15 @@ export class RailFusionEngine {
     this.biasHx = 0;
     this.biasHy = 0;
     this.biasFwd = 0;
+    this.biasDelayBuf.length = 0;
     this.lpf1 = 0;
     this.lpf2 = 0;
     this.rawAccelFwd = 0;
     this.launchImpulseSec = 0;
+    this.pendingLaunchDv = 0;
     this.postArrivalCooldownSec = 0;
     this.hadBrakingThisSeg = false;
+    this.brakeDecelEst = 0.85;
     this.movingTimeThisSeg = 0;
     this.manualHold = false;
     this.stationArrivals = 0;
@@ -183,9 +190,12 @@ export class RailFusionEngine {
     this.lpf2 = 0;
     this.rawAccelFwd = 0;
     this.launchImpulseSec = 0;
+    this.pendingLaunchDv = 0;
     this.postArrivalCooldownSec = 0;
     this.hadBrakingThisSeg = false;
+    this.brakeDecelEst = 0.85;
     this.movingTimeThisSeg = 0;
+    this.biasDelayBuf.length = 0;
     this.manualHold = false;
     this.routeCompleted = false;
     this.phase = 'DOCKED';
@@ -248,6 +258,7 @@ export class RailFusionEngine {
       allowLearning,
       handJitterGated
     );
+    this.biasFwd = this.axisLock.projectForward(this.biasHx, this.biasHy);
 
     // 5. Longitudinal projection + 2-stage Butterworth-like low-pass + Huber clamp
     // While still unlocking the sideways/rotated forward axis during the first ~0.8s
@@ -292,18 +303,28 @@ export class RailFusionEngine {
     if (this.phase === 'DOCKED') {
       this.v = 0;
 
-      // Update resting MEMS accelerometer bias ONLY when truly stationary at the platform
-      // (strictly gated below launch ramp-up so departure acceleration never contaminates bias!)
-      if (
+      // Update resting MEMS accelerometer bias ONLY from a 0.45 s delayed ring buffer while
+      // genuinely motionless — if launch acceleration starts NOW, the buffer flushes immediately
+      // so departure acceleration NEVER contaminates resting bias!
+      const isQuietAtPlatform =
         !handJitterGated &&
+        this.postArrivalCooldownSec <= 0 &&
         zuptState.quietDurationSec > 0.35 &&
-        this.axisLock.getSmoothedHorizontalNorm() < 0.14 &&
-        Math.hypot(frame.hx, frame.hy) < 0.22
-      ) {
-        const biasAlpha = Math.min(0.12, dt * 1.4);
-        this.biasHx += biasAlpha * (frame.hx - this.biasHx);
-        this.biasHy += biasAlpha * (frame.hy - this.biasHy);
-        this.biasFwd = this.axisLock.projectForward(this.biasHx, this.biasHy);
+        this.axisLock.getSmoothedHorizontalNorm() < 0.09 &&
+        Math.hypot(corrHx, corrHy) < 0.16 &&
+        this.launchImpulseSec === 0;
+
+      if (isQuietAtPlatform) {
+        this.biasDelayBuf.push({ hx: frame.hx, hy: frame.hy });
+        if (this.biasDelayBuf.length >= 26) {
+          const settled = this.biasDelayBuf.shift()!;
+          const biasAlpha = Math.min(0.14, dt * 1.8);
+          this.biasHx += biasAlpha * (settled.hx - this.biasHx);
+          this.biasHy += biasAlpha * (settled.hy - this.biasHy);
+          this.biasFwd = this.axisLock.projectForward(this.biasHx, this.biasHy);
+        }
+      } else {
+        this.biasDelayBuf.length = 0;
       }
 
       // Launch detection: sustained positive forward acceleration (ignore braking tails!)
@@ -311,17 +332,31 @@ export class RailFusionEngine {
         ? aFwd
         : this.axisLock.getSmoothedHorizontalNorm();
 
+      if (this.postArrivalCooldownSec <= 0 && !handJitterGated) {
+        if (launchSignal > 0.08) {
+          this.pendingLaunchDv = Math.min(2.5, this.pendingLaunchDv + launchSignal * dt);
+        } else if (launchSignal < 0.04) {
+          this.pendingLaunchDv = 0;
+        }
+      } else {
+        this.pendingLaunchDv = 0;
+      }
+
       if (
         this.postArrivalCooldownSec <= 0 &&
         !handJitterGated &&
         launchSignal > 0.22
       ) {
         this.launchImpulseSec += dt;
-        if (this.launchImpulseSec >= 0.3) {
+        if (this.launchImpulseSec >= 0.24) {
           this.phase = 'LAUNCHING';
-          // Recover initial velocity impulse accumulated during confirmation ramp
-          this.v = Math.max(0.35, launchSignal * (this.launchImpulseSec + 0.25));
+          // Preserve full initial velocity accumulated during the launch confirmation ramp
+          this.v = Math.max(0.25, this.pendingLaunchDv);
+          this.lpf1 = Math.max(this.lpf1, launchSignal);
+          this.lpf2 = Math.max(this.lpf2, launchSignal);
+          this.pendingLaunchDv = 0;
           this.hadBrakingThisSeg = false;
+          this.brakeDecelEst = 0.85;
           this.movingTimeThisSeg = 0;
           this.curveHistory.length = 0;
           this.lastCurveSampleS = -999;
@@ -335,18 +370,21 @@ export class RailFusionEngine {
       // Classify active motion phase
       if (aFwd > 0.22 && this.v < poseSample.speedLimitMps - 1.0) {
         this.phase = 'LAUNCHING';
-      } else if (aFwd < -0.22 && this.v > 0.5) {
+      } else if (aFwd < -0.22 && this.v > 0.4) {
         this.phase = 'BRAKING';
         if (this.s > seg.lengthM * 0.3) {
           this.hadBrakingThisSeg = true;
+          const decelAlpha = Math.min(1, dt * 1.6);
+          const measuredDecel = Math.max(0.45, Math.min(1.2, -aFwd));
+          this.brakeDecelEst += decelAlpha * (measuredDecel - this.brakeDecelEst);
         }
       } else if (this.v > 1.2) {
         this.phase = 'CRUISING';
       }
 
-      // Integrate velocity with deadband during steady cruise to suppress micro hand-tilt drift
+      // Integrate velocity with tight active deadband during launch/braking so S-curve ramps don't clip
       let effectiveAccel = aFwd;
-      const deadband = this.phase === 'CRUISING' ? 0.065 : 0.045;
+      const deadband = this.phase === 'CRUISING' ? 0.055 : 0.015;
       if (Math.abs(effectiveAccel) < deadband) {
         effectiveAccel = 0;
       }
@@ -378,14 +416,48 @@ export class RailFusionEngine {
 
       // Soft station-approach guardrail: prevents overshooting station platform
       // before real braking / ZUPT occurs if velocity drifted slightly high
-      const distRemaining = seg.lengthM - this.s;
+      const distRemaining = Math.max(0, seg.lengthM - this.s);
       if (distRemaining < 95 && !this.hadBrakingThisSeg && this.v > 2.2) {
         const targetCrawl = Math.max(2.0, (distRemaining / 95) * 8.0);
         this.v += (targetCrawl - this.v) * Math.min(1, dt * 2.4);
       }
 
-      // Advance 1D position along the fixed tunnel spline
-      this.s = Math.min(seg.lengthM, this.s + this.v * dt);
+      // Zero-GPS Physics Station-Approach Soft-Landing Observer:
+      // During station braking, current speed v and measured deceleration d imply an exact
+      // physical stopping distance d_stop = v^2 / (2 * d). Smoothly closing (distRemaining - d_stop)
+      // over the ~20 s braking window lands the train squarely on the station platform (0 m error)
+      // with zero early stop and zero sudden teleport!
+      let advanceSpeed = this.v;
+      const approachingStation =
+        this.hadBrakingThisSeg &&
+        this.s >= seg.lengthM * 0.45 &&
+        distRemaining <= 380;
+
+      if (approachingStation && !handJitterGated) {
+        const effDecel = Math.max(0.45, Math.min(1.15, this.brakeDecelEst));
+        const impliedStopDist = (this.v * this.v) / (2 * effDecel);
+        const stopErrM = distRemaining - impliedStopDist;
+        const timeToStopSec = Math.max(1.2, this.v / effDecel);
+        const correctionSpeed = stopErrM / Math.max(1.4, timeToStopSec * 0.52);
+
+        if (stopErrM > 0) {
+          // Slightly behind true platform stopping profile — gently glide forward to land at 0 m
+          const maxBoost =
+            this.v > 0.35
+              ? Math.min(6.0, this.v * 0.85 + 1.2)
+              : Math.min(3.5, Math.max(0.5, distRemaining * 1.1));
+          advanceSpeed = this.v + Math.min(maxBoost, Math.max(0, correctionSpeed));
+        } else {
+          // Slightly ahead of stopping profile — gently ease forward speed so we never stop early or overshoot
+          advanceSpeed = Math.max(
+            this.v * 0.35,
+            this.v + Math.max(-this.v * 0.65, correctionSpeed)
+          );
+        }
+      }
+
+      // Advance 1D position strictly forward along the fixed tunnel spline
+      this.s = Math.min(seg.lengthM, this.s + Math.max(0, advanceSpeed) * dt);
 
       // 8. Gyroscope Tunnel-Curvature Matching (mid-tunnel underground landmark!)
       if (!handJitterGated && this.v >= 5.5) {
@@ -393,26 +465,35 @@ export class RailFusionEngine {
       }
 
       // 9. Arrival & ZUPT stop handling
+      const remainingAfterStep = Math.max(0, seg.lengthM - this.s);
+      const reachedPlatform = remainingAfterStep <= 0.45;
       const stoppedNow =
-        (this.v < 0.35 && this.movingTimeThisSeg > 4.0) ||
+        (this.v < 0.16 && this.movingTimeThisSeg > 4.0) ||
         (zuptState.isStationary && this.movingTimeThisSeg > 5.0);
 
-      if (stoppedNow) {
+      if (reachedPlatform && (this.v < 1.2 || this.hadBrakingThisSeg)) {
+        // Glided smoothly right onto the station platform centerline — dock cleanly!
+        this.completeCurrentSegment();
+      } else if (stoppedNow) {
+        const readyToSnapFarStop =
+          remainingAfterStep <= 1.2 ||
+          zuptState.quietDurationSec >= 1.35 ||
+          remainingAfterStep > 220;
+
         if (
-          this.s >= seg.lengthM * 0.52 ||
-          (this.hadBrakingThisSeg && this.s >= seg.lengthM * 0.38)
+          readyToSnapFarStop &&
+          (this.s >= seg.lengthM * 0.52 ||
+            (this.hadBrakingThisSeg && this.s >= seg.lengthM * 0.38))
         ) {
-          // Arrived at next station platform — snap error to 0 m and advance!
+          // Arrived at next station platform — snap any residual error to 0 m and advance!
           this.completeCurrentSegment();
-        } else {
+        } else if (!approachingStation) {
           // Mid-tunnel signal stop — hold position without skipping station
           this.v = 0;
           this.phase = 'HOLDING';
         }
       } else if (this.phase === 'HOLDING' && !handJitterGated && aFwd > 0.25) {
         this.phase = 'LAUNCHING';
-      } else if (this.s >= seg.lengthM - 1.5 && this.v < 2.2) {
-        this.completeCurrentSegment();
       }
     }
 
@@ -502,9 +583,12 @@ export class RailFusionEngine {
     this.lpf1 = 0;
     this.lpf2 = 0;
     this.launchImpulseSec = 0;
+    this.pendingLaunchDv = 0;
     this.postArrivalCooldownSec = 1.6;
     this.hadBrakingThisSeg = false;
+    this.brakeDecelEst = 0.85;
     this.movingTimeThisSeg = 0;
+    this.biasDelayBuf.length = 0;
     this.curveHistory.length = 0;
     this.lastCurveSampleS = -999;
     this.phase = 'DOCKED';

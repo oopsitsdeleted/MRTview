@@ -55,6 +55,7 @@ export class VirtualMrtSimulator {
   private a = 0;
   private isDwelling = true;
   private dwellRemainingSec = 1.6;
+  private inStationBraking = false;
   private completed = false;
   private rumblePhase = 0;
 
@@ -109,6 +110,7 @@ export class VirtualMrtSimulator {
     this.a = 0;
     this.isDwelling = dwellSec > 0;
     this.dwellRemainingSec = Math.max(0, dwellSec);
+    this.inStationBraking = false;
     this.completed = false;
     this.config.handShakeBurstRemainingSec = 0;
   }
@@ -121,6 +123,7 @@ export class VirtualMrtSimulator {
     this.a = 0;
     this.isDwelling = true;
     this.dwellRemainingSec = initialDwellSec;
+    this.inStationBraking = false;
     this.completed = false;
     this.rumblePhase = 0;
     this.config.handShakeBurstRemainingSec = 0;
@@ -164,14 +167,35 @@ export class VirtualMrtSimulator {
         );
 
         const distRemaining = Math.max(0, seg.lengthM - this.s);
-        const nominalBrake = 0.88; // m/s^2 smooth CBTC station braking
+        const nominalBrake = 0.85; // m/s^2 smooth CBTC station braking
         const brakingDist = (this.v * this.v) / (2 * nominalBrake);
 
+        // Latch into closed-loop CBTC station braking profile once within braking envelope
+        if (
+          !this.inStationBraking &&
+          this.v > 0.5 &&
+          distRemaining <= brakingDist + this.v * 0.65 + 4
+        ) {
+          this.inStationBraking = true;
+        }
+
         let targetAccel = 0;
-        if (distRemaining <= brakingDist + 14) {
-          // Single smooth proportional braking profile right onto the next station platform
-          const requiredDecel = (this.v * this.v) / Math.max(2 * distRemaining, 6);
-          targetAccel = -Math.min(1.05, Math.max(0.32, requiredDecel));
+        if (this.inStationBraking) {
+          // Exact smooth CBTC platform-stopping speed profile v_ref(d) -> 0.00 m/s at d = 0.00 m:
+          // Gently tapers deceleration from 0.85 -> 0.45 m/s^2 over final 12 m and finishes with
+          // a silky low-speed creep onto the exact platform screen doors (never stops short!).
+          const aCurve =
+            distRemaining < 12 ? 0.45 + 0.4 * (distRemaining / 12) : nominalBrake;
+          const vRef =
+            distRemaining < 2.0
+              ? Math.max(0.06, distRemaining * 0.72)
+              : Math.sqrt(2 * aCurve * distRemaining);
+          const ffDecel =
+            distRemaining > 2.0
+              ? -(this.v * this.v) / Math.max(2 * distRemaining, 0.5)
+              : -0.35 * this.v;
+          const fbAccel = (vRef - this.v) * 1.85;
+          targetAccel = Math.max(-1.12, Math.min(0.45, ffDecel + fbAccel));
         } else if (this.v < targetCruise - 0.25) {
           targetAccel = Math.min(0.88, (targetCruise - this.v) * 0.75);
         } else if (this.v > targetCruise + 0.6) {
@@ -179,18 +203,19 @@ export class VirtualMrtSimulator {
           targetAccel = -Math.min(0.25, (this.v - targetCruise) * 0.35);
         }
 
-        // Jerk-limited S-curve smoothing (~0.65 m/s^3)
-        const maxDa = 0.65 * dt;
+        // Jerk-limited S-curve smoothing (~0.75 m/s^3, crisp enough for accurate platform docking)
+        const maxDa = (this.inStationBraking ? 0.95 : 0.65) * dt;
         const da = Math.max(-maxDa, Math.min(maxDa, targetAccel - this.a));
         this.a += da;
 
         this.v = Math.max(0, this.v + this.a * dt);
-        this.s += this.v * dt;
+        this.s = Math.min(seg.lengthM, this.s + this.v * dt);
 
-        // Arrival at next station platform
-        if (this.s >= seg.lengthM - 0.5 || (distRemaining < 20 && this.v < 0.2)) {
+        // Exact arrival right at the station platform centerline (within 15 cm!)
+        if (this.s >= seg.lengthM - 0.15) {
           this.v = 0;
           this.a = 0;
+          this.inStationBraking = false;
           if (this.segmentIndex + 1 < this.route.segments.length) {
             this.segmentIndex += 1;
             this.s = 0;
