@@ -533,20 +533,6 @@ function stitchRelationChains(relation) {
   return chains;
 }
 
-/** Find nearest vertex index along a single-track chain within maxRadiusM */
-function findNearestChainIndex(chain, pt, maxRadiusM = 280) {
-  let bestIdx = -1;
-  let bestDist = maxRadiusM;
-  for (let i = 0; i < chain.length; i++) {
-    const d = distMeters(chain[i], pt);
-    if (d < bestDist) {
-      bestDist = d;
-      bestIdx = i;
-    }
-  }
-  return { idx: bestIdx, distM: bestDist };
-}
-
 function polylineLengthM(pts) {
   let len = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -555,46 +541,150 @@ function polylineLengthM(pts) {
   return len;
 }
 
-/** Extract the best smooth single-track sub-slice between two stations from ordered OSM relation chains */
-function extractFromRelationChains(chains, startPt, endPt, maxAllowM) {
-  let best = null;
-  let bestScore = Infinity;
+/** Project point P onto the closest point on a continuous chain (interpolating along segments!) */
+function projectPointOntoChain(chain, pt, maxRadiusM = 360) {
+  let bestDist = maxRadiusM;
+  let bestSegIdx = -1;
+  let bestT = 0;
+  let bestPt = null;
+  let bestCumDist = 0;
 
-  for (const chain of chains) {
-    if (chain.length < 2) continue;
-    const a = findNearestChainIndex(chain, startPt, 300);
-    const b = findNearestChainIndex(chain, endPt, 300);
-    if (a.idx < 0 || b.idx < 0 || a.idx === b.idx) continue;
+  let cum = 0;
+  for (let i = 0; i < chain.length - 1; i++) {
+    const a = chain[i];
+    const b = chain[i + 1];
+    const dx = (b[0] - a[0]) * M_PER_DEG_LNG;
+    const dy = (b[1] - a[1]) * M_PER_DEG_LAT;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 0.01) continue;
 
-    const rawSlice =
-      a.idx < b.idx
-        ? chain.slice(a.idx, b.idx + 1)
-        : chain.slice(b.idx, a.idx + 1).reverse();
+    const px = (pt[0] - a[0]) * M_PER_DEG_LNG;
+    const py = (pt[1] - a[1]) * M_PER_DEG_LAT;
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (segLen * segLen)));
+    const projLng = a[0] + (b[0] - a[0]) * t;
+    const projLat = a[1] + (b[1] - a[1]) * t;
+    const d = distMeters(pt, [projLng, projLat]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestSegIdx = i;
+      bestT = t;
+      bestPt = [projLng, projLat];
+      bestCumDist = cum + segLen * t;
+    }
+    cum += segLen;
+  }
 
-    if (rawSlice.length < 2) continue;
+  return bestSegIdx >= 0
+    ? { segIdx: bestSegIdx, t: bestT, pt: bestPt, distM: bestDist, cumDistM: bestCumDist }
+    : null;
+}
+
+/** Slice exact smooth sub-polyline between two projected chain positions (preserving direction!) */
+function sliceChainBetweenProjections(chain, pA, pB) {
+  if (!pA || !pB) return null;
+  const forward = pA.cumDistM <= pB.cumDistM;
+  const start = forward ? pA : pB;
+  const end = forward ? pB : pA;
+
+  const pts = [start.pt];
+  for (let i = start.segIdx + 1; i <= end.segIdx; i++) {
+    if (distMeters(pts[pts.length - 1], chain[i]) >= 1.5) {
+      pts.push(chain[i]);
+    }
+  }
+  if (distMeters(pts[pts.length - 1], end.pt) >= 1.5) {
+    pts.push(end.pt);
+  }
+  if (!forward) pts.reverse();
+  return pts.length >= 2 ? pts : null;
+}
+
+/** Uniformly resample polyline so vertex spacing stays ~24 m with zero big gaps or micro-clusters */
+function resampleUniform(pts, stepM = 24) {
+  if (pts.length < 2) return pts;
+  const totalLen = polylineLengthM(pts);
+  if (totalLen < 2) return pts;
+  const count = Math.max(3, Math.round(totalLen / stepM));
+  const targetStep = totalLen / count;
+
+  const out = [pts[0]];
+  let acc = 0;
+  let nextTarget = targetStep;
+  let prev = pts[0];
+
+  for (let i = 1; i < pts.length; i++) {
+    let cur = pts[i];
+    let segLen = distMeters(prev, cur);
+    while (acc + segLen >= nextTarget && out.length < count) {
+      const frac = (nextTarget - acc) / Math.max(1e-6, segLen);
+      const interp = [
+        prev[0] + (cur[0] - prev[0]) * frac,
+        prev[1] + (cur[1] - prev[1]) * frac,
+      ];
+      out.push(interp);
+      prev = interp;
+      segLen = distMeters(prev, cur);
+      acc = nextTarget;
+      nextTarget += targetStep;
+    }
+    acc += segLen;
+    prev = cur;
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/** Pick ONE best continuous master chain per line so stations NEVER hop between parallel twin tracks */
+function pickMasterLineChains(chains, stations) {
+  const scored = chains
+    .filter((c) => c.length >= 6)
+    .map((chain) => {
+      let hits = 0;
+      let distSum = 0;
+      for (const st of stations) {
+        const proj = projectPointOntoChain(chain, [st.lng, st.lat], 340);
+        if (proj) {
+          hits++;
+          distSum += proj.distM;
+        }
+      }
+      return { chain, hits, avgDist: hits > 0 ? distSum / hits : 9999 };
+    })
+    .filter((x) => x.hits >= 2)
+    .sort((a, b) => b.hits - a.hits || a.avgDist - b.avgDist);
+
+  return scored.map((x) => x.chain);
+}
+
+/** Extract clean, kink-free sub-slice between two stations preferring the master single track */
+function extractFromRelationChains(orderedChains, startPt, endPt, maxAllowM) {
+  for (const chain of orderedChains) {
+    const pA = projectPointOntoChain(chain, startPt, 360);
+    const pB = projectPointOntoChain(chain, endPt, 360);
+    if (!pA || !pB) continue;
+
+    const rawSlice = sliceChainBetweenProjections(chain, pA, pB);
+    if (!rawSlice || rawSlice.length < 2) continue;
+
     const rawLen = polylineLengthM(rawSlice);
     if (rawLen > maxAllowM || rawLen < 120) continue;
 
-    // Resample densely while preserving true real-world track curves
-    const simplified = simplifyByDistance(rawSlice, 22);
-    const candidate = laplacianSmooth(smoothPolyline(simplified, 28), 2);
-    const maxAng = maxTurnAngleDeg(candidate);
-    if (maxAng > 42) continue;
-
-    const score = a.distM + b.distM + maxAng * 1.5;
-    if (score < bestScore) {
-      bestScore = score;
-      best = {
-        coords: candidate,
-        snappedStart: chain[a.idx],
-        snappedEnd: chain[b.idx],
-        startDistM: a.distM,
-        endDistM: b.distM,
-      };
+    // Resample uniformly & apply smooth pass so curves are butter-smooth with zero kinks!
+    let candidate = laplacianSmooth(resampleUniform(rawSlice, 24), 3);
+    if (maxTurnAngleDeg(candidate) > 28) {
+      candidate = laplacianSmooth(candidate, 5);
     }
-  }
+    if (maxTurnAngleDeg(candidate) > 30) continue;
 
-  return best;
+    return {
+      coords: candidate,
+      snappedStart: pA.pt,
+      snappedEnd: pB.pt,
+      startDistM: pA.distM,
+      endDistM: pB.distM,
+    };
+  }
+  return null;
 }
 
 function findNearestNode(graph, pt, maxRadiusM = 240) {
@@ -733,13 +823,18 @@ async function queryOverpass(query, label) {
 }
 
 async function fetchOsmSubwayData() {
-  // Query 1: Lightweight ordered `route=subway` relations (only ~25 relations across Singapore -> fast!)
+  // Query 1: Lightweight ordered `route=subway` relations (~21 relations across Singapore -> ~4s!)
   const relQuery = `[out:json][timeout:30];relation["route"="subway"](1.24,103.62,1.46,104.01);out geom;`;
   const relations = await queryOverpass(relQuery, 'subway relations');
 
-  // Query 2: Individual subway & construction=subway ways (for newly opened 2026 CCL6 or gaps)
-  const wayQuery = `[out:json][timeout:30];(way["railway"="subway"](1.24,103.62,1.46,104.01);way["construction"="subway"](1.24,103.62,1.46,104.01););out geom;`;
-  const ways = await queryOverpass(wayQuery, 'subway ways');
+  // Only query heavy raw ways if relations failed to cover Singapore
+  const ways =
+    relations.length >= 14
+      ? []
+      : await queryOverpass(
+          `[out:json][timeout:30];(way["railway"="subway"](1.24,103.62,1.46,104.01);way["construction"="subway"](1.24,103.62,1.46,104.01););out geom;`,
+          'subway ways'
+        );
 
   if (relations.length === 0 && ways.length === 0) return null;
   return { relations, ways };
@@ -799,7 +894,14 @@ async function main() {
       return line.osmMatch.some((m) => tagStr.includes(m.toLowerCase()));
     });
 
-    const lineChains = matchedRels.flatMap((rel) => stitchRelationChains(rel));
+    const lineChains = pickMasterLineChains(
+      matchedRels.flatMap((rel) => stitchRelationChains(rel)),
+      line.stations
+    );
+    const fallbackAllChains = pickMasterLineChains(
+      allRelationChains,
+      line.stations
+    );
     const lineWays = allWays.filter((w) => {
       const tagStr = [w.tags?.name, w.tags?.ref, w.tags?.network]
         .filter(Boolean)
@@ -812,7 +914,7 @@ async function main() {
         ? buildExactOsmGraph(lineWays.map((w) => w.geometry).filter(Boolean))
         : null;
 
-    // Clone stations so we can optionally snap station coords onto the exact OSM track centerline!
+    // Clone stations so every station snaps cleanly onto the SINGLE master OSM track centerline!
     const stations = line.stations.map((s) => ({ ...s }));
     const snappedSamples = stations.map(() => []);
 
@@ -828,13 +930,13 @@ async function main() {
       const startPt = [from.lng, from.lat];
       const endPt = [to.lng, to.lat];
       const straightDist = distMeters(startPt, endPt);
-      const maxAllow = Math.max(straightDist * 1.7, straightDist + 650);
+      const maxAllow = Math.max(straightDist * 1.65, straightDist + 600);
 
       let coords = null;
       let source = 'curated-spline';
 
-      // Priority 1: Ordered single-track OSM `route=subway` relation chains (line-matched, then any relation)
-      for (const chainPool of [lineChains, allRelationChains]) {
+      // Priority 1: Master single-track OSM `route=subway` chain (NEVER hops tracks at stations!)
+      for (const chainPool of [lineChains, fallbackAllChains]) {
         if (chainPool.length === 0) continue;
         const hit = extractFromRelationChains(
           chainPool,
@@ -846,34 +948,29 @@ async function main() {
           coords = hit.coords;
           source = 'osm-overpass';
           relationHits++;
-          if (hit.startDistM <= 160) snappedSamples[fromIdx].push(hit.snappedStart);
-          if (hit.endDistM <= 160) snappedSamples[toIdx].push(hit.snappedEnd);
+          // Always snap station to the exact projected point on the real OSM track (up to 360 m)
+          // so Keppel (CC30), Outram Park (TE17), Marina Bay (TE20) NEVER create 200 m harpoon spikes!
+          snappedSamples[fromIdx].push(hit.snappedStart);
+          snappedSamples[toIdx].push(hit.snappedEnd);
           break;
         }
       }
 
-      // Priority 2: Exact 1.5 m node-graph Dijkstra on OSM ways (never welds parallel twin tracks!)
+      // Priority 2: Exact 1.5 m node-graph Dijkstra on OSM ways
       if (!coords) {
         for (const graph of [lineExactGraph, globalExactGraph]) {
           if (!graph || graph.nodes.length < 10) continue;
-          const sId = findNearestNode(graph, startPt, 260);
-          const eId = findNearestNode(graph, endPt, 260);
+          const sId = findNearestNode(graph, startPt, 300);
+          const eId = findNearestNode(graph, endPt, 300);
           const found = dijkstraPath(graph, sId, eId, maxAllow);
           if (found && found.length >= 2) {
-            const candidate = laplacianSmooth(
-              smoothPolyline(simplifyByDistance(found, 24), 28),
-              2
-            );
-            if (maxTurnAngleDeg(candidate) <= 44) {
+            const candidate = laplacianSmooth(resampleUniform(found, 24), 3);
+            if (maxTurnAngleDeg(candidate) <= 28) {
               coords = candidate;
               source = 'osm-overpass';
               graphHits++;
-              if (distMeters(startPt, found[0]) <= 160) {
-                snappedSamples[fromIdx].push(found[0]);
-              }
-              if (distMeters(endPt, found[found.length - 1]) <= 160) {
-                snappedSamples[toIdx].push(found[found.length - 1]);
-              }
+              snappedSamples[fromIdx].push(found[0]);
+              snappedSamples[toIdx].push(found[found.length - 1]);
               break;
             }
           }
@@ -890,7 +987,7 @@ async function main() {
       // Priority 4: Curated spline fallback
       if (!coords) {
         const mids = CURATED_WAYPOINTS[segId] || [];
-        coords = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 28), 2);
+        coords = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 24), 2);
         fallbackHits++;
       }
 
@@ -906,8 +1003,7 @@ async function main() {
       });
     }
 
-    // Snap each station coordinate onto the exact averaged real OSM track centerline
-    // so station markers sit right on the viaduct/tunnel AND consecutive segments share exact endpoints!
+    // Snap each station cleanly onto the true OSM track centerline
     for (let i = 0; i < stations.length; i++) {
       const pts = snappedSamples[i];
       if (pts.length > 0) {
@@ -918,13 +1014,31 @@ async function main() {
       }
     }
 
+    // Stitch consecutive segments seamlessly AND re-smooth ends so zero hairpin kinks survive!
     const segments = rawSegments.map((seg) => {
       const stFrom = stations[seg.fromIdx];
       const stTo = stations[seg.toIdx];
       const stitched = [...seg.coords];
       stitched[0] = [stFrom.lng, stFrom.lat];
       stitched[stitched.length - 1] = [stTo.lng, stTo.lat];
-      const lengthM = polylineLengthM(stitched);
+
+      // Remove any interior point closer than 14 m to the snapped station endpoint to prevent switchbacks
+      while (stitched.length > 3 && distMeters(stitched[0], stitched[1]) < 14) {
+        stitched.splice(1, 1);
+      }
+      while (
+        stitched.length > 3 &&
+        distMeters(stitched[stitched.length - 1], stitched[stitched.length - 2]) < 14
+      ) {
+        stitched.splice(stitched.length - 2, 1);
+      }
+
+      // Uniformly resample & apply gentle Laplacian smoothing (keeping station endpoints pinned!)
+      let clean = laplacianSmooth(resampleUniform(stitched, 24), 2);
+      if (maxTurnAngleDeg(clean) > 20) {
+        clean = laplacianSmooth(clean, 4);
+      }
+      const lengthM = polylineLengthM(clean);
 
       return {
         id: seg.id,
@@ -933,7 +1047,7 @@ async function main() {
         lengthM: Math.round(lengthM),
         underground: seg.underground,
         source: seg.source,
-        coordinates: stitched.map(([lng, lat]) => [
+        coordinates: clean.map(([lng, lat]) => [
           Number(lng.toFixed(6)),
           Number(lat.toFixed(6)),
         ]),

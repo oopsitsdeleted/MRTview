@@ -18,8 +18,8 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 - When the train passes underneath a mall or skyscraper, only blocking sightline buildings smoothly shift to translucent X-ray glass (`0.18` opacity) alongside subtle Z-axis altitude breathing.
 - Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
 
-### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` + MapLibre)
-- Custom per-line 3D models exported from Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models served from your own origin with zero CORS issues):
+### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` Across All Modes)
+- Custom per-line 3D models exported from Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 enhanced Z-up glTF 2.0 `.glb` cab + intermediate models with dark steel bogies, rubber inter-car gangways, metallic roof trim, matte charcoal HVAC roofs, and glowing headlights) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
   - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-cab.glb` + `mrt-r151-mid.glb` — white body, red & green twin stripes)
   - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-cab.glb` + `mrt-c951-mid.glb` — white body, dark blue & cyan livery)
   - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-cab.glb` + `mrt-c851e-ccl-mid.glb` — white, black & amber-yellow)
@@ -34,7 +34,7 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
   - **CCL** (Full 30-station closed 2026 **CCL6** orbital loop incl. Keppel, Cantonment & Prince Edward Rd) + **CCE** (Dhoby Ghaut Branch)
   - **NEL** (NE1 HarbourFront – NE18 Punggol Coast)
   - **TEL** (TE1 Woodlands North – TE29 Bayshore)
-- **Zero point-to-point fallbacks:** [scripts/fetch-mrt-tracks.mjs](scripts/fetch-mrt-tracks.mjs) stitches directly from OpenStreetMap's ordered single-track `relation["route"="subway"]` geometry (eliminating twin-track crossover tangling) and snaps station coordinates onto the true viaduct/tunnel centerlines.
+- **Zero point-to-point fallbacks & zero station switchbacks:** [scripts/fetch-mrt-tracks.mjs](scripts/fetch-mrt-tracks.mjs) and [scripts/sanitize-mrt-tracks.mjs](scripts/sanitize-mrt-tracks.mjs) stitch ordered single-track OpenStreetMap `relation["route"="subway"]` centerlines and eliminate platform-snap spikes (`< 12°` max internal turn, `< 2°` max junction angle across all 169 segments).
 
 ### 5. Single-Page Launch Guide, 1-Shot Location Picker & Mid-Tunnel Lockout
 - On first launch (or anytime via **? Start**), a single-page quick-start dialog shows 3-step instructions, a **Detect Nearby MRT (1-Shot Location)** button that collects inverse-variance weighted location samples for ~2.5 s and immediately stops watching geolocation (zero GPS during the ride), nearby station quick-picks, automatic **Interchange Line pills** (e.g., Bishan `NSL`/`CCL`; Marina Bay `NSL`/`CCL`/`TEL`), and direction selection.
@@ -91,10 +91,11 @@ MRTview/
 ├── public/
 │   ├── manifest.json                 # Installable PWA manifest
 │   ├── sw.js                         # Offline tile-caching Service Worker
-│   └── models/mrt-{cab,mid}-*.glb    # 12 sleek PBR glTF 2.0 3D SMRT train models
+│   └── models/mrt-*-{cab,mid}.glb    # 10 enhanced per-line Blender glTF 2.0 3D MRT models
 ├── scripts/
+│   ├── export-blender-trains.py      # Non-destructive Blender -> enhanced GLB exporter
 │   ├── fetch-mrt-tracks.mjs          # Ordered OSM Overpass `route=subway` track builder (169/169 segs)
-│   └── generate-train-glb.mjs        # Reproducible glTF 2.0 (.glb) SMRT 3D train generator
+│   └── sanitize-mrt-tracks.mjs       # Junction & platform-snap kink sanitizer (< 12 deg max turn)
 └── src/
     ├── data/
     │   ├── mrt-network.json          # Complete 2026 SG MRT splines (8 lines, 169 OSM curved segments)
@@ -118,9 +119,10 @@ MRTview/
     │   └── __tests__/stationLocator.test.ts
     ├── map/
     │   ├── google3d.ts               # On-demand Google Maps `maps3d` loader & localStorage key helper
-    │   ├── GoogleMap3DView.tsx       # Photorealistic 3D Singapore + GLB SMRT trains + X-ray overlay
+    │   ├── GoogleMap3DView.tsx       # Photorealistic 3D Singapore + GLB MRT trains + X-ray overlay
+    │   ├── trainModels.ts            # Shared per-line Blender .glb model URL mapper
+    │   ├── trainModel3DLayer.ts      # 64-bit precision Three.js MapLibre custom GLB train layer
     │   ├── styles.ts                 # Minimal-AR Satellite AR, OneMap HD & Vector AR MapLibre styles
-    │   ├── textures.ts               # SMRT carriage side window/seat textures
     │   ├── cameraDirector.ts         # Super-low Road-Hugging Street 3D camera + selective X-ray glass
     │   ├── MRTMapView.tsx            # 60 FPS WebGL 2 MapLibre 3D viewer
     │   └── __tests__/cameraDirector.test.ts
@@ -144,7 +146,8 @@ npm run build                   # TypeScript check + GitHub Pages production bun
 
 # Optional data/asset regeneration scripts:
 node scripts/fetch-mrt-tracks.mjs      # Refresh all 169 MRT segments from OSM Overpass
-node scripts/generate-train-glb.mjs    # Regenerate all 12 SMRT 3D .glb train models
+node scripts/sanitize-mrt-tracks.mjs   # Audit & smooth all 169 MRT junctions/endpoints
+blender --background "mrt model.blend" --python scripts/export-blender-trains.py
 ```
 
 ### Deploying to GitHub Pages

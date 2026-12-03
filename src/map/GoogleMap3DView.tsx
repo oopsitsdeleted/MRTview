@@ -21,6 +21,7 @@ import {
   type GoogleMaps3DLibrary,
 } from './google3d';
 import type { CameraMode, LiveMotionState } from './MRTMapView';
+import { getAbsoluteModelUrl, getBlenderModelFilesForLine } from './trainModels';
 
 interface GoogleMap3DViewProps {
   route: ActiveRoute;
@@ -34,32 +35,6 @@ interface GoogleMap3DViewProps {
 }
 
 const DEG2RAD = Math.PI / 180;
-
-/** Map every Singapore MRT line to its personalized Blender-modeled rolling stock GLB pair */
-function getBlenderModelFilesForLine(lineId: string): { cab: string; mid: string } {
-  switch (lineId) {
-    case 'DTL':
-      return { cab: 'mrt-c951-cab.glb', mid: 'mrt-c951-mid.glb' };
-    case 'CCL':
-    case 'CCE':
-      return { cab: 'mrt-c851e-ccl-cab.glb', mid: 'mrt-c851e-ccl-mid.glb' };
-    case 'NEL':
-      return { cab: 'mrt-c851e-nel-cab.glb', mid: 'mrt-c851e-nel-mid.glb' };
-    case 'TEL':
-      return { cab: 'mrt-t251-cab.glb', mid: 'mrt-t251-mid.glb' };
-    case 'NSL':
-    case 'EWL':
-    case 'CGL':
-    default:
-      return { cab: 'mrt-r151-cab.glb', mid: 'mrt-r151-mid.glb' };
-  }
-}
-
-/** Always return a clean absolute `.glb` URL (NO query string — Model3DElement checks `.glb` suffix!) */
-function getAbsoluteModelUrl(fileName: string): string {
-  const base = import.meta.env.BASE_URL || '/';
-  return new URL(`${base}models/${fileName}`, window.location.href).href;
-}
 
 /**
  * Photorealistic 3D Singapore Viewer powered by Google Maps `maps3d` (Photorealistic 3D Tiles).
@@ -344,7 +319,7 @@ export function GoogleMap3DView({
                 src: desiredSrc,
                 position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
                 orientation: { heading: carHeading, tilt: 0, roll: 0 },
-                scale: 0.92,
+                scale: 1.02,
                 altitudeMode: altMode,
               });
               mapEl.append(el);

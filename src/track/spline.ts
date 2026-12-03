@@ -583,8 +583,8 @@ export function sampleTrainCarPoses(
   s: number
 ): TrainCarPose3D[] {
   const stock = getRollingStockForLine(route.line.id);
-  // Matches 21.6 m Blender GLB * 0.92 scale (~19.9 m body) with crisp ~1.0 m coupling gap
-  const carSpacingM = 20.9;
+  // Matches 21.4 m Blender GLB * 1.02 scale (~21.8 m body) with inter-car rubber gangway bellows kissing cleanly
+  const carSpacingM = 22.3;
   const out: TrainCarPose3D[] = [];
 
   for (let c = 0; c < stock.carCount; c++) {

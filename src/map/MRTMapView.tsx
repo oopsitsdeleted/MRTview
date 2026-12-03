@@ -25,6 +25,7 @@ import {
   SG_TEXTURE_IDS,
   type SgTextureId,
 } from './textures';
+import { createBlenderTrain3DLayer } from './trainModel3DLayer';
 import type { SgZoneType } from './zoning';
 
 export type CameraMode = 'street' | 'chase' | 'isometric' | 'free';
@@ -341,45 +342,20 @@ export function MRTMapView({
       });
     }
 
-    // Draw opaque 3D MRT train BEFORE the translucent `sg-3d-buildings-xray` layer
-    // (standard WebGL opaque-before-transparent order!) so alpha-blended ghosted
-    // skyscrapers reveal 78% of the crisp 3D train right through their walls!
+    // Draw real 3D Blender `.glb` MRT train (Three.js custom layer) BEFORE translucent
+    // `sg-3d-buildings-xray` so X-ray buildings reveal the personalized 3D train cleanly!
     const xrayLayerId = map.getLayer('sg-3d-buildings-xray')
       ? 'sg-3d-buildings-xray'
       : undefined;
 
-    // 1. Textured MRT cabin window & sliding-door side band (strictly non-overlapping!)
-    if (!map.getLayer('mrt-train-windows-3d')) {
+    if (!map.getLayer('mrt-train-glb-3d')) {
       map.addLayer(
-        {
-          id: 'mrt-train-windows-3d',
-          type: 'fill-extrusion',
-          source: 'mrt-train-windows',
-          paint: {
-            'fill-extrusion-pattern': ['get', 'textureId'],
-            'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-height': ['get', 'height'],
-            'fill-extrusion-opacity': 1.0,
-          },
-        },
-        xrayLayerId
-      );
-    }
-
-    // 2. Sculpted MRT train body (100% opaque -> zero Z-fighting, rendered before X-ray glass!)
-    if (!map.getLayer('mrt-train-3d')) {
-      map.addLayer(
-        {
-          id: 'mrt-train-3d',
-          type: 'fill-extrusion',
-          source: 'mrt-train-carriages',
-          paint: {
-            'fill-extrusion-color': ['get', 'color'],
-            'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-height': ['get', 'height'],
-            'fill-extrusion-opacity': 1.0,
-          },
-        },
+        createBlenderTrain3DLayer({
+          id: 'mrt-train-glb-3d',
+          getRoute: () => latestRef.current.route,
+          liveMotionRef,
+          isNight: () => latestRef.current.theme === 'cyber-night',
+        }),
         xrayLayerId
       );
     }
@@ -790,8 +766,11 @@ export function MRTMapView({
             });
           }
         } else {
-          // In Free Camera mode, restore all buildings to crisp solid 100% opacity
+          // In Free Camera mode, restore all buildings to crisp solid opacity and keep GLB train animating smoothly
           applyBlockingFilter(map, [], false);
+          if (v > 0.05) {
+            map.triggerRepaint();
+          }
         }
       }
 

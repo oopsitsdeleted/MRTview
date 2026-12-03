@@ -116,7 +116,7 @@ describe('Track Spline & Curvature Engine', () => {
     expect(nslGeo.carriageWindows.features[0].properties?.textureId).toBe('train-side-NSL');
   });
 
-  it('uses real ordered OpenStreetMap route=subway geometry across all 169 segments with zero point-to-point fallbacks', () => {
+  it('uses real ordered OpenStreetMap route=subway geometry across all 169 segments with zero kinks or harpoon spikes', () => {
     let totalSegs = 0;
     let osmSegs = 0;
     for (const line of NETWORK.lines) {
@@ -126,6 +126,21 @@ describe('Track Spline & Curvature Engine', () => {
         expect(seg.coordinates.length).toBeGreaterThanOrEqual(4);
         expect(seg.lengthM).toBeGreaterThan(250);
         expect(seg.lengthM).toBeLessThan(5500);
+
+        // Assert smooth curves with zero sharp station-snap switchbacks or 200 m endpoint spikes
+        for (let i = 1; i < seg.coordinates.length - 1; i++) {
+          const [x0, y0] = lngLatToLocalXY(seg.coordinates[i - 1][0], seg.coordinates[i - 1][1]);
+          const [x1, y1] = lngLatToLocalXY(seg.coordinates[i][0], seg.coordinates[i][1]);
+          const [x2, y2] = lngLatToLocalXY(seg.coordinates[i + 1][0], seg.coordinates[i + 1][1]);
+          const d1 = Math.hypot(x1 - x0, y1 - y0);
+          const d2 = Math.hypot(x2 - x1, y2 - y1);
+          expect(d1).toBeLessThan(40);
+          expect(d2).toBeLessThan(40);
+          let a = (Math.atan2(x2 - x1, y2 - y1) - Math.atan2(x1 - x0, y1 - y0)) * (180 / Math.PI);
+          while (a > 180) a -= 360;
+          while (a < -180) a += 360;
+          expect(Math.abs(a)).toBeLessThan(18);
+        }
       }
     }
     expect(totalSegs).toBe(169);
