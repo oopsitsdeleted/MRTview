@@ -115,4 +115,20 @@ describe('Track Spline & Curvature Engine', () => {
     expect(nslGeo.carriageWindows.features.length).toBe(6);
     expect(nslGeo.carriageWindows.features[0].properties?.textureId).toBe('train-side-NSL');
   });
+
+  it('uses real ordered OpenStreetMap route=subway geometry across all 169 segments with zero point-to-point fallbacks', () => {
+    let totalSegs = 0;
+    let osmSegs = 0;
+    for (const line of NETWORK.lines) {
+      for (const seg of line.segments) {
+        totalSegs++;
+        if (seg.source === 'osm-overpass') osmSegs++;
+        expect(seg.coordinates.length).toBeGreaterThanOrEqual(4);
+        expect(seg.lengthM).toBeGreaterThan(250);
+        expect(seg.lengthM).toBeLessThan(5500);
+      }
+    }
+    expect(totalSegs).toBe(169);
+    expect(osmSegs).toBe(169);
+  });
 });

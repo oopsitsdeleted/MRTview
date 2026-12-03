@@ -16,7 +16,6 @@ import {
   buildSingapore3DStyle,
   buildSolidBuildingFilter,
   buildXrayBuildingFilter,
-  buildZoneBuildingPatterns,
   type MapProvider,
   type VisualTheme,
 } from './styles';
@@ -553,29 +552,8 @@ export function MRTMapView({
     });
   }, [theme, mapProvider, zoneType]);
 
-  // Live zero-flicker district-zone building texture swap when crossing Singapore zones
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !styleReadyRef.current || mapProvider !== 'satellite-3d') return;
-    const { facadePattern, rooftopPattern } = buildZoneBuildingPatterns(
-      theme,
-      zoneType
-    );
-    if (map.getLayer('sg-3d-buildings')) {
-      map.setPaintProperty(
-        'sg-3d-buildings',
-        'fill-extrusion-pattern',
-        facadePattern
-      );
-    }
-    if (map.getLayer('sg-3d-rooftops')) {
-      map.setPaintProperty(
-        'sg-3d-rooftops',
-        'fill-extrusion-pattern',
-        rooftopPattern
-      );
-    }
-  }, [zoneType, theme, mapProvider]);
+  // Keep baseWallOpacity synced with clean minimal-AR Satellite / OneMap / Vector styles
+  // (no stylized procedural bitmap swaps needed)
 
   // Refresh network & station overlay colors/markers when active route changes
   useEffect(() => {
@@ -667,19 +645,18 @@ export function MRTMapView({
         lastXrayFallback = useFallbackFade;
         const isSat = latestRef.current.mapProvider === 'satellite-3d';
         const isNight = latestRef.current.theme === 'cyber-night';
-        const baseWallOpacity = isSat ? 1.0 : isNight ? 0.78 : 0.88;
+        const baseWallOpacity = isSat
+          ? isNight
+            ? 0.76
+            : 0.78
+          : isNight
+          ? 0.78
+          : 0.88;
         if (map.getLayer('sg-3d-buildings')) {
           map.setPaintProperty(
             'sg-3d-buildings',
             'fill-extrusion-opacity',
-            useFallbackFade ? 0.34 : baseWallOpacity
-          );
-        }
-        if (map.getLayer('sg-3d-rooftops')) {
-          map.setPaintProperty(
-            'sg-3d-rooftops',
-            'fill-extrusion-opacity',
-            useFallbackFade ? 0.14 : 1.0
+            useFallbackFade ? 0.24 : baseWallOpacity
           );
         }
       }

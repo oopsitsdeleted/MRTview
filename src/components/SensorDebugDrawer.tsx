@@ -17,8 +17,10 @@ interface SensorDebugDrawerProps {
   groundTruth: GroundTruthState | null;
   simConfig: SimulatorConfig;
   oneMapToken: string;
+  googleMapsKey: string;
   onUpdateSimConfig: (patch: Partial<SimulatorConfig>) => void;
   onChangeOneMapToken: (token: string) => void;
+  onChangeGoogleMapsKey: (key: string) => void;
   onClose: () => void;
 }
 
@@ -87,8 +89,10 @@ export function SensorDebugDrawer({
   groundTruth,
   simConfig,
   oneMapToken,
+  googleMapsKey,
   onUpdateSimConfig,
   onChangeOneMapToken,
+  onChangeGoogleMapsKey,
   onClose,
 }: SensorDebugDrawerProps) {
   const accelCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -265,6 +269,21 @@ export function SensorDebugDrawer({
           </label>
         </div>
       )}
+
+      {/* OPTIONAL GOOGLE PHOTOREALISTIC 3D KEY */}
+      <div style={{ marginBottom: 10 }}>
+        <label className="sheet-label" htmlFor="gmaps-key-input">
+          Google Photorealistic 3D API Key (Real Photo-Textured Singapore)
+        </label>
+        <input
+          id="gmaps-key-input"
+          type="password"
+          className="hud-input"
+          placeholder="Optional — unlocks Google Earth photo-textured 3D buildings"
+          value={googleMapsKey}
+          onChange={(e) => onChangeGoogleMapsKey(e.target.value)}
+        />
+      </div>
 
       {/* OPTIONAL ONEMAP TOKEN */}
       <div>

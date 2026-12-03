@@ -1079,6 +1079,87 @@ body,
   accent-color: var(--accent);
 }
 
+/* Google Photorealistic 3D Setup Card */
+.g3d-setup-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 35%, #16243d 0%, #070c18 100%);
+}
+
+.g3d-setup-card {
+  width: 100%;
+  max-width: 470px;
+  padding: 18px 20px;
+}
+
+.g3d-setup-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.g3d-steps {
+  margin: 12px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.g3d-key-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.g3d-key-form .hud-input {
+  flex: 1;
+}
+
+.g3d-footer-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.g3d-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.g3d-link:hover {
+  text-decoration: underline;
+}
+
+.g3d-loading-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 /* Mobile portrait tweaks */
 @media (max-width: 680px) {
   .hud-top {

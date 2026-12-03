@@ -439,14 +439,15 @@ function smoothPolyline(controlPts, stepMeters = 35) {
   return out;
 }
 
-function buildOsmGraph(ways) {
+function buildExactOsmGraph(ways) {
+  // Use exact ~1.5 m coordinate keys (NOT 14 m!) so parallel twin tracks NEVER weld together!
   const nodes = [];
   const adj = [];
   const grid = new Map();
 
   function getOrCreateNode(lng, lat) {
-    const gx = Math.round((lng * M_PER_DEG_LNG) / 14);
-    const gy = Math.round((lat * M_PER_DEG_LAT) / 14);
+    const gx = Math.round((lng * M_PER_DEG_LNG) / 1.5);
+    const gy = Math.round((lat * M_PER_DEG_LAT) / 1.5);
     const key = `${gx}:${gy}`;
     if (grid.has(key)) return grid.get(key);
     const id = nodes.length;
@@ -463,7 +464,7 @@ function buildOsmGraph(ways) {
       const curr = getOrCreateNode(geom[i].lon, geom[i].lat);
       if (curr === prev) continue;
       const w = distMeters(nodes[prev], nodes[curr]);
-      if (w < 450) {
+      if (w < 600) {
         adj[prev].push([curr, w]);
         adj[curr].push([prev, w]);
       }
@@ -471,6 +472,129 @@ function buildOsmGraph(ways) {
     }
   }
   return { nodes, adj };
+}
+
+/** Stitch an ordered OSM `route=subway` relation's track ways into continuous 1D single-track chains */
+function stitchRelationChains(relation) {
+  const trackWays = (relation.members || [])
+    .filter(
+      (m) =>
+        m.type === 'way' &&
+        Array.isArray(m.geometry) &&
+        m.geometry.length >= 2 &&
+        m.role !== 'platform' &&
+        m.role !== 'stop' &&
+        m.role !== 'platform_entry_only' &&
+        m.role !== 'platform_exit_only'
+    )
+    .map((m) => m.geometry.map((g) => [g.lon, g.lat]));
+
+  if (trackWays.length === 0) return [];
+
+  const chains = [];
+  let current = null;
+
+  for (let i = 0; i < trackWays.length; i++) {
+    let way = trackWays[i];
+    if (!current) {
+      // Peek at next way to orient the very first way cleanly
+      if (i + 1 < trackWays.length) {
+        const next = trackWays[i + 1];
+        const dEndStart = distMeters(way[way.length - 1], next[0]);
+        const dEndEnd = distMeters(way[way.length - 1], next[next.length - 1]);
+        const dStartStart = distMeters(way[0], next[0]);
+        const dStartEnd = distMeters(way[0], next[next.length - 1]);
+        if (Math.min(dStartStart, dStartEnd) < Math.min(dEndStart, dEndEnd)) {
+          way = [...way].reverse();
+        }
+      }
+      current = [...way];
+      continue;
+    }
+
+    const tail = current[current.length - 1];
+    const dStart = distMeters(tail, way[0]);
+    const dEnd = distMeters(tail, way[way.length - 1]);
+    if (dEnd < dStart) {
+      way = [...way].reverse();
+    }
+    const gap = Math.min(dStart, dEnd);
+    if (gap <= 220) {
+      const startIdx = gap < 2 ? 1 : 0;
+      for (let k = startIdx; k < way.length; k++) {
+        current.push(way[k]);
+      }
+    } else {
+      if (current.length >= 2) chains.push(current);
+      current = [...way];
+    }
+  }
+  if (current && current.length >= 2) chains.push(current);
+  return chains;
+}
+
+/** Find nearest vertex index along a single-track chain within maxRadiusM */
+function findNearestChainIndex(chain, pt, maxRadiusM = 280) {
+  let bestIdx = -1;
+  let bestDist = maxRadiusM;
+  for (let i = 0; i < chain.length; i++) {
+    const d = distMeters(chain[i], pt);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return { idx: bestIdx, distM: bestDist };
+}
+
+function polylineLengthM(pts) {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += distMeters(pts[i - 1], pts[i]);
+  }
+  return len;
+}
+
+/** Extract the best smooth single-track sub-slice between two stations from ordered OSM relation chains */
+function extractFromRelationChains(chains, startPt, endPt, maxAllowM) {
+  let best = null;
+  let bestScore = Infinity;
+
+  for (const chain of chains) {
+    if (chain.length < 2) continue;
+    const a = findNearestChainIndex(chain, startPt, 300);
+    const b = findNearestChainIndex(chain, endPt, 300);
+    if (a.idx < 0 || b.idx < 0 || a.idx === b.idx) continue;
+
+    const rawSlice =
+      a.idx < b.idx
+        ? chain.slice(a.idx, b.idx + 1)
+        : chain.slice(b.idx, a.idx + 1).reverse();
+
+    if (rawSlice.length < 2) continue;
+    const rawLen = polylineLengthM(rawSlice);
+    if (rawLen > maxAllowM || rawLen < 120) continue;
+
+    // Resample densely while preserving true real-world track curves
+    const simplified = simplifyByDistance(rawSlice, 22);
+    const candidate = laplacianSmooth(smoothPolyline(simplified, 28), 2);
+    const maxAng = maxTurnAngleDeg(candidate);
+    if (maxAng > 42) continue;
+
+    const score = a.distM + b.distM + maxAng * 1.5;
+    if (score < bestScore) {
+      bestScore = score;
+      best = {
+        coords: candidate,
+        snappedStart: chain[a.idx],
+        snappedEnd: chain[b.idx],
+        startDistM: a.distM,
+        endDistM: b.distM,
+      };
+    }
+  }
+
+  return best;
 }
 
 function findNearestNode(graph, pt, maxRadiusM = 240) {
@@ -566,46 +690,63 @@ function simplifyByDistance(pts, minGapM = 45) {
   return out;
 }
 
-async function fetchOsmSubwayWays() {
-  // Fetch all Singapore MRT tracks (both underground tunnels and elevated viaducts, excluding LRT)
-  const query = `[out:json][timeout:25];way["railway"="subway"](1.24,103.62,1.46,104.01);out body geom;`;
+async function queryOverpass(query, label) {
   const endpoints = [
+    'https://overpass-api.de/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
-    'https://overpass-api.de/api/interpreter'
+    'https://overpass.kumi.systems/api/interpreter',
   ];
 
   for (const endpoint of endpoints) {
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 22000);
+      const timer = setTimeout(() => ctrl.abort(), 30000);
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'MRTview-BuildScript/2.0'
+          'User-Agent': 'MRTview-TrackBuilder/3.1 (https://github.com/oopsitsdeleted/MRTview)',
         },
         body: `data=${encodeURIComponent(query)}`,
-        signal: ctrl.signal
+        signal: ctrl.signal,
       });
       clearTimeout(timer);
       if (!res.ok) {
-        console.warn(`Overpass HTTP ${res.status} (${endpoint})`);
+        console.warn(`Overpass [${label}] HTTP ${res.status} (${endpoint})`);
         continue;
       }
-      const json = await res.json();
-      if (Array.isArray(json.elements) && json.elements.length > 50) {
-        console.log(`Fetched ${json.elements.length} OSM MRT ways from ${endpoint}`);
+      const text = await res.text();
+      if (!text.trim().startsWith('{')) {
+        console.warn(`Overpass [${label}] non-JSON response (${endpoint}): ${text.slice(0, 80)}`);
+        continue;
+      }
+      const json = JSON.parse(text);
+      if (Array.isArray(json.elements) && json.elements.length > 0) {
+        console.log(`Fetched ${json.elements.length} OSM ${label} from ${endpoint}`);
         return json.elements;
       }
     } catch (err) {
-      console.warn(`Overpass fetch failed (${endpoint}): ${err.message}`);
+      console.warn(`Overpass [${label}] failed (${endpoint}): ${err.message}`);
     }
   }
-  return null;
+  return [];
+}
+
+async function fetchOsmSubwayData() {
+  // Query 1: Lightweight ordered `route=subway` relations (only ~25 relations across Singapore -> fast!)
+  const relQuery = `[out:json][timeout:30];relation["route"="subway"](1.24,103.62,1.46,104.01);out geom;`;
+  const relations = await queryOverpass(relQuery, 'subway relations');
+
+  // Query 2: Individual subway & construction=subway ways (for newly opened 2026 CCL6 or gaps)
+  const wayQuery = `[out:json][timeout:30];(way["railway"="subway"](1.24,103.62,1.46,104.01);way["construction"="subway"](1.24,103.62,1.46,104.01););out geom;`;
+  const ways = await queryOverpass(wayQuery, 'subway ways');
+
+  if (relations.length === 0 && ways.length === 0) return null;
+  return { relations, ways };
 }
 
 async function main() {
-  // Preserve already-verified smooth OSM geometries from existing file when running offline/merge
+  // Preserve already-verified smooth OSM geometries from existing file when running offline
   const existingSegMap = new Map();
   if (fs.existsSync(OUT_PATH)) {
     try {
@@ -623,94 +764,181 @@ async function main() {
   }
 
   const useOfflineOnly = process.argv.includes('--offline');
-  let osmElements = null;
+  let osmData = null;
   if (!useOfflineOnly) {
-    osmElements = await fetchOsmSubwayWays();
+    osmData = await fetchOsmSubwayData();
   }
 
-  const globalGraph = osmElements
-    ? buildOsmGraph(osmElements.map((e) => e.geometry).filter(Boolean))
-    : null;
+  const allRelations = osmData?.relations || [];
+  const allWays = osmData?.ways || [];
+  const allRelationChains = allRelations.flatMap((rel) =>
+    stitchRelationChains(rel)
+  );
+  const globalExactGraph =
+    allWays.length > 0
+      ? buildExactOsmGraph(allWays.map((w) => w.geometry).filter(Boolean))
+      : null;
 
-  let osmHits = 0;
+  let relationHits = 0;
+  let graphHits = 0;
   let preservedHits = 0;
   let fallbackHits = 0;
 
   const builtLines = LINES.map((line) => {
-    const lineGraph = osmElements
-      ? buildOsmGraph(
-          osmElements
-            .filter((e) => {
-              const name = (e.tags?.name || e.tags?.network || '').toLowerCase();
-              return line.osmMatch.some((m) => name.includes(m.toLowerCase()));
-            })
-            .map((e) => e.geometry)
-            .filter(Boolean)
-        )
-      : null;
+    // 1. Match ordered OSM route relations belonging specifically to this MRT line
+    const matchedRels = allRelations.filter((rel) => {
+      const tagStr = [
+        rel.tags?.name,
+        rel.tags?.['name:en'],
+        rel.tags?.ref,
+        rel.tags?.network,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return line.osmMatch.some((m) => tagStr.includes(m.toLowerCase()));
+    });
 
-    const segments = [];
-    const segCount = line.isLoop ? line.stations.length : line.stations.length - 1;
+    const lineChains = matchedRels.flatMap((rel) => stitchRelationChains(rel));
+    const lineWays = allWays.filter((w) => {
+      const tagStr = [w.tags?.name, w.tags?.ref, w.tags?.network]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return line.osmMatch.some((m) => tagStr.includes(m.toLowerCase()));
+    });
+    const lineExactGraph =
+      lineWays.length > 0
+        ? buildExactOsmGraph(lineWays.map((w) => w.geometry).filter(Boolean))
+        : null;
+
+    // Clone stations so we can optionally snap station coords onto the exact OSM track centerline!
+    const stations = line.stations.map((s) => ({ ...s }));
+    const snappedSamples = stations.map(() => []);
+
+    const segCount = line.isLoop ? stations.length : stations.length - 1;
+    const rawSegments = [];
 
     for (let i = 0; i < segCount; i++) {
-      const from = line.stations[i];
-      const to = line.stations[(i + 1) % line.stations.length];
+      const fromIdx = i;
+      const toIdx = (i + 1) % stations.length;
+      const from = stations[fromIdx];
+      const to = stations[toIdx];
       const segId = `${line.id}:${from.code}-${to.code}`;
       const startPt = [from.lng, from.lat];
       const endPt = [to.lng, to.lat];
       const straightDist = distMeters(startPt, endPt);
-      const maxAllow = Math.max(straightDist * 1.55, straightDist + 450);
+      const maxAllow = Math.max(straightDist * 1.7, straightDist + 650);
 
       let coords = null;
       let source = 'curated-spline';
 
-      for (const graph of [lineGraph, globalGraph]) {
-        if (!graph || graph.nodes.length < 10) continue;
-        const sId = findNearestNode(graph, startPt, 240);
-        const eId = findNearestNode(graph, endPt, 240);
-        const found = dijkstraPath(graph, sId, eId, maxAllow);
-        if (found && found.length >= 2) {
-          const snapped = [startPt, ...found.slice(1, -1), endPt];
-          const candidate = smoothPolyline(simplifyByDistance(snapped, 45), 35);
-          if (maxTurnAngleDeg(candidate) <= 45) {
-            coords = laplacianSmooth(candidate, 3);
-            source = 'osm-overpass';
-            osmHits++;
-            break;
+      // Priority 1: Ordered single-track OSM `route=subway` relation chains (line-matched, then any relation)
+      for (const chainPool of [lineChains, allRelationChains]) {
+        if (chainPool.length === 0) continue;
+        const hit = extractFromRelationChains(
+          chainPool,
+          startPt,
+          endPt,
+          maxAllow
+        );
+        if (hit) {
+          coords = hit.coords;
+          source = 'osm-overpass';
+          relationHits++;
+          if (hit.startDistM <= 160) snappedSamples[fromIdx].push(hit.snappedStart);
+          if (hit.endDistM <= 160) snappedSamples[toIdx].push(hit.snappedEnd);
+          break;
+        }
+      }
+
+      // Priority 2: Exact 1.5 m node-graph Dijkstra on OSM ways (never welds parallel twin tracks!)
+      if (!coords) {
+        for (const graph of [lineExactGraph, globalExactGraph]) {
+          if (!graph || graph.nodes.length < 10) continue;
+          const sId = findNearestNode(graph, startPt, 260);
+          const eId = findNearestNode(graph, endPt, 260);
+          const found = dijkstraPath(graph, sId, eId, maxAllow);
+          if (found && found.length >= 2) {
+            const candidate = laplacianSmooth(
+              smoothPolyline(simplifyByDistance(found, 24), 28),
+              2
+            );
+            if (maxTurnAngleDeg(candidate) <= 44) {
+              coords = candidate;
+              source = 'osm-overpass';
+              graphHits++;
+              if (distMeters(startPt, found[0]) <= 160) {
+                snappedSamples[fromIdx].push(found[0]);
+              }
+              if (distMeters(endPt, found[found.length - 1]) <= 160) {
+                snappedSamples[toIdx].push(found[found.length - 1]);
+              }
+              break;
+            }
           }
         }
       }
 
+      // Priority 3: Preserved prior smooth OSM geometry (if offline)
       if (!coords && existingSegMap.has(segId)) {
         coords = existingSegMap.get(segId);
         source = 'osm-overpass';
         preservedHits++;
       }
 
+      // Priority 4: Curated spline fallback
       if (!coords) {
         const mids = CURATED_WAYPOINTS[segId] || [];
-        coords = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 35), 2);
+        coords = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 28), 2);
         fallbackHits++;
       }
 
-      let lengthM = 0;
-      for (let k = 1; k < coords.length; k++) {
-        lengthM += distMeters(coords[k - 1], coords[k]);
-      }
-
-      segments.push({
+      rawSegments.push({
         id: segId,
+        fromIdx,
+        toIdx,
         fromCode: from.code,
         toCode: to.code,
-        lengthM: Math.round(lengthM),
         underground: from.depthM > 0 || to.depthM > 0,
         source,
-        coordinates: coords.map(([lng, lat]) => [
-          Number(lng.toFixed(6)),
-          Number(lat.toFixed(6))
-        ])
+        coords,
       });
     }
+
+    // Snap each station coordinate onto the exact averaged real OSM track centerline
+    // so station markers sit right on the viaduct/tunnel AND consecutive segments share exact endpoints!
+    for (let i = 0; i < stations.length; i++) {
+      const pts = snappedSamples[i];
+      if (pts.length > 0) {
+        const avgLng = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+        const avgLat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+        stations[i].lng = Number(avgLng.toFixed(6));
+        stations[i].lat = Number(avgLat.toFixed(6));
+      }
+    }
+
+    const segments = rawSegments.map((seg) => {
+      const stFrom = stations[seg.fromIdx];
+      const stTo = stations[seg.toIdx];
+      const stitched = [...seg.coords];
+      stitched[0] = [stFrom.lng, stFrom.lat];
+      stitched[stitched.length - 1] = [stTo.lng, stTo.lat];
+      const lengthM = polylineLengthM(stitched);
+
+      return {
+        id: seg.id,
+        fromCode: seg.fromCode,
+        toCode: seg.toCode,
+        lengthM: Math.round(lengthM),
+        underground: seg.underground,
+        source: seg.source,
+        coordinates: stitched.map(([lng, lat]) => [
+          Number(lng.toFixed(6)),
+          Number(lat.toFixed(6)),
+        ]),
+      };
+    });
 
     return {
       id: line.id,
@@ -720,23 +948,23 @@ async function main() {
       accentColor: line.accentColor,
       isLoop: line.isLoop,
       description: line.description,
-      stations: line.stations,
-      segments
+      stations,
+      segments,
     };
   });
 
   const payload = {
-    version: '2026.2',
+    version: '2026.3',
     generatedAt: new Date().toISOString(),
     attribution:
-      'Track geometry © OpenStreetMap contributors; complete 2026 Singapore MRT network (excluding LRT)',
+      'Track geometry © OpenStreetMap contributors (ordered route=subway relations); complete 2026 Singapore MRT network (excluding LRT)',
     lines: builtLines
   };
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(payload, null, 2));
   console.log(
-    `Wrote ${OUT_PATH} (${builtLines.length} lines, ${osmHits} new OSM + ${preservedHits} preserved OSM + ${fallbackHits} curated spline segments).`
+    `Wrote ${OUT_PATH} (${builtLines.length} lines: ${relationHits} OSM relation + ${graphHits} OSM graph + ${preservedHits} preserved + ${fallbackHits} curated spline segments).`
   );
 }
 

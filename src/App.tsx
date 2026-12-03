@@ -5,6 +5,11 @@ import { RouteSelectorSheet } from './components/RouteSelectorSheet';
 import { SensorDebugDrawer } from './components/SensorDebugDrawer';
 import networkRaw from './data/mrt-network.json';
 import {
+  getStoredGoogleMapsKey,
+  setStoredGoogleMapsKey,
+} from './map/google3d';
+import { GoogleMap3DView } from './map/GoogleMap3DView';
+import {
   MRTMapView,
   type CameraDirectorStatus,
   type CameraMode,
@@ -63,8 +68,13 @@ export function App() {
   const [direction, setDirection] = useState<RouteDirection>(DEFAULT_DIRECTION);
   const [mode, setMode] = useState<TrackingMode>('simulator');
 
+  const [googleMapsKey, setGoogleMapsKey] = useState<string>(() =>
+    getStoredGoogleMapsKey()
+  );
   const [theme, setTheme] = useState<VisualTheme>('daylight-diorama');
-  const [mapProvider, setMapProvider] = useState<MapProvider>('satellite-3d');
+  const [mapProvider, setMapProvider] = useState<MapProvider>(() =>
+    getStoredGoogleMapsKey() ? 'google-3d' : 'satellite-3d'
+  );
   const [cameraMode, setCameraMode] = useState<CameraMode>('street');
   const [cameraStatus, setCameraStatus] = useState<CameraDirectorStatus>({
     blockingCount: 0,
@@ -290,11 +300,21 @@ export function App() {
   const handleToggleMapProvider = useCallback(() => {
     setMapProvider((prev) =>
       prev === 'satellite-3d'
+        ? 'google-3d'
+        : prev === 'google-3d'
         ? 'onemap-hd'
         : prev === 'onemap-hd'
         ? 'osm-vector'
         : 'satellite-3d'
     );
+  }, []);
+
+  const handleChangeGoogleMapsKey = useCallback((val: string) => {
+    setGoogleMapsKey(val);
+    setStoredGoogleMapsKey(val);
+    if (val.trim()) {
+      setMapProvider('google-3d');
+    }
   }, []);
 
   const handleCycleCamera = useCallback(() => {
@@ -449,18 +469,31 @@ export function App() {
 
   return (
     <div className="app-shell" data-theme={theme}>
-      <MRTMapView
-        network={NETWORK}
-        route={activeRoute}
-        liveMotionRef={liveMotionRef}
-        theme={theme}
-        mapProvider={mapProvider}
-        zoneType={districtZone.zoneType}
-        cameraMode={cameraMode}
-        jumpNonce={jumpNonce}
-        onUserDragFree={handleUserDragFree}
-        onCameraStatusChange={setCameraStatus}
-      />
+      {mapProvider === 'google-3d' ? (
+        <GoogleMap3DView
+          route={activeRoute}
+          liveMotionRef={liveMotionRef}
+          cameraMode={cameraMode}
+          jumpNonce={jumpNonce}
+          apiKey={googleMapsKey}
+          onSaveApiKey={handleChangeGoogleMapsKey}
+          onUserDragFree={handleUserDragFree}
+          onFallbackToFreeMap={() => setMapProvider('satellite-3d')}
+        />
+      ) : (
+        <MRTMapView
+          network={NETWORK}
+          route={activeRoute}
+          liveMotionRef={liveMotionRef}
+          theme={theme}
+          mapProvider={mapProvider}
+          zoneType={districtZone.zoneType}
+          cameraMode={cameraMode}
+          jumpNonce={jumpNonce}
+          onUserDragFree={handleUserDragFree}
+          onCameraStatusChange={setCameraStatus}
+        />
+      )}
 
       <GameHud
         mode={mode}
@@ -507,8 +540,10 @@ export function App() {
           groundTruth={groundTruth}
           simConfig={simConfig}
           oneMapToken={oneMapToken}
+          googleMapsKey={googleMapsKey}
           onUpdateSimConfig={handleUpdateSimConfig}
           onChangeOneMapToken={handleChangeOneMapToken}
+          onChangeGoogleMapsKey={handleChangeGoogleMapsKey}
           onClose={() => setDebugOpen(false)}
         />
       )}

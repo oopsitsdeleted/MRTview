@@ -182,11 +182,13 @@ export function GameHud({
       : 'Free Cam';
 
   const providerLabel =
-    mapProvider === 'satellite-3d'
-      ? 'Satellite 3D'
+    mapProvider === 'google-3d'
+      ? 'Real 3D'
+      : mapProvider === 'satellite-3d'
+      ? 'Satellite AR'
       : mapProvider === 'onemap-hd'
       ? 'OneMap HD'
-      : '3D Vector';
+      : 'Vector AR';
 
   const rollingStock = getRollingStockForLine(pose.lineId);
 
@@ -296,9 +298,13 @@ export function GameHud({
           </button>
 
           <button
-            className={`hud-btn ${mapProvider === 'satellite-3d' ? 'active' : ''}`}
+            className={`hud-btn ${
+              mapProvider === 'google-3d' || mapProvider === 'satellite-3d'
+                ? 'active'
+                : ''
+            }`}
             onClick={onToggleMapProvider}
-            title="Switch between Satellite 3D, OneMap HD, and OSM 3D Vector"
+            title="Switch between Satellite AR (free), Google Real 3D (photo-textured), OneMap HD, and Vector AR"
           >
             <Layers size={14} />
             <span>{providerLabel}</span>

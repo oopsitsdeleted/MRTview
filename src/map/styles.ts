@@ -2,7 +2,11 @@ import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl';
 import type { SgZoneType } from './zoning';
 
 export type VisualTheme = 'cyber-night' | 'daylight-diorama';
-export type MapProvider = 'satellite-3d' | 'onemap-hd' | 'osm-vector';
+export type MapProvider =
+  | 'google-3d'
+  | 'satellite-3d'
+  | 'onemap-hd'
+  | 'osm-vector';
 
 const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
 const OPENFREEMAP_GLYPHS =
@@ -26,20 +30,6 @@ const BUILDING_HEIGHT_EXPR: ExpressionSpecification = [
   ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
   6,
 ];
-
-/**
- * Strictly non-overlapping wall top & roof cap base:
- * - Walls occupy [base, BODY_TOP_EXPR]
- * - Rooftop cap occupies [BODY_TOP_EXPR, ROOF_TOP_EXPR]
- * Zero coplanar vertical wall overlap -> eliminates WebGL Z-fighting flicker!
- */
-const BODY_TOP_EXPR: ExpressionSpecification = [
-  'max',
-  ['-', BUILDING_HEIGHT_EXPR, 0.9],
-  ['+', BUILDING_BASE_EXPR, 1.5],
-];
-
-const ROOF_TOP_EXPR: ExpressionSpecification = ['+', BODY_TOP_EXPR, 0.9];
 
 const BUCKET_2_EXPR: ExpressionSpecification = [
   '%',
@@ -240,10 +230,10 @@ export function buildZoneBuildingPatterns(
 export function buildSingapore3DStyle(
   theme: VisualTheme,
   provider: MapProvider,
-  zoneType: SgZoneType = 'cbd-financial'
+  _zoneType: SgZoneType = 'cbd-financial'
 ): StyleSpecification {
   const isNight = theme === 'cyber-night';
-  const isSatellite = provider === 'satellite-3d';
+  const isSatellite = provider === 'satellite-3d' || provider === 'google-3d';
   const isOneMap = provider === 'onemap-hd';
 
   const sources: StyleSpecification['sources'] = {
@@ -488,15 +478,27 @@ export function buildSingapore3DStyle(
     );
   }
 
-  // 3D Extruded Singapore Buildings — 100% solid opaque with non-overlapping roofs (zero Z-fighting!)
-  // plus a dedicated selective translucent X-ray layer ONLY for buildings blocking the camera sightline!
+  // 3D Extruded Singapore Buildings — clean, understated realistic architectural glass/concrete
+  // over real Esri satellite imagery (Apple Maps / subtle AR "look through the ceiling" aesthetic:
+  // zero cartoonish painted bitmaps, zero rooftop Z-fighting, and selective X-ray glass sightline!)
   if (isSatellite) {
-    const { facadePattern, rooftopPattern } = buildZoneBuildingPatterns(
-      theme,
-      zoneType
-    );
-
     layers.push(
+      // Subtle ambient-occlusion footprint shadow grounding every 3D volume onto real satellite imagery
+      {
+        id: 'sg-building-contact-shadow',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        minzoom: 14,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-color': isNight ? '#020617' : '#0f172a',
+          'fill-opacity': isNight ? 0.42 : 0.2,
+          'fill-outline-color': isNight
+            ? 'rgba(148, 163, 184, 0.25)'
+            : 'rgba(15, 23, 42, 0.28)',
+        },
+      },
       {
         id: 'sg-3d-buildings',
         type: 'fill-extrusion',
@@ -506,29 +508,48 @@ export function buildSingapore3DStyle(
         filter: buildSolidBuildingFilter([]),
         paint: {
           'fill-extrusion-base': BUILDING_BASE_EXPR,
-          'fill-extrusion-height': BODY_TOP_EXPR,
-          'fill-extrusion-pattern': facadePattern,
-          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+          'fill-extrusion-color': isNight
+            ? [
+                'interpolate',
+                ['linear'],
+                BUILDING_HEIGHT_EXPR,
+                6,
+                '#131d31',
+                35,
+                '#1b2a44',
+                90,
+                '#24395c',
+                170,
+                '#2f4d78',
+                260,
+                '#3d6496',
+              ]
+            : [
+                'coalesce',
+                ['get', 'colour'],
+                [
+                  'interpolate',
+                  ['linear'],
+                  BUILDING_HEIGHT_EXPR,
+                  6,
+                  '#dfd9ce',
+                  24,
+                  '#d6dce3',
+                  65,
+                  '#c8d3df',
+                  135,
+                  '#b3c5d8',
+                  240,
+                  '#9db6cf',
+                ],
+              ],
+          'fill-extrusion-opacity': isNight ? 0.76 : 0.78,
           'fill-extrusion-opacity-transition': { duration: 420, delay: 0 },
           'fill-extrusion-vertical-gradient': true,
         },
       },
-      {
-        id: 'sg-3d-rooftops',
-        type: 'fill-extrusion',
-        source: 'openfreemap',
-        'source-layer': 'building',
-        minzoom: 13.5,
-        filter: buildSolidBuildingFilter([]),
-        paint: {
-          'fill-extrusion-base': BODY_TOP_EXPR,
-          'fill-extrusion-height': ROOF_TOP_EXPR,
-          'fill-extrusion-pattern': rooftopPattern,
-          'fill-extrusion-opacity': 1.0,
-          'fill-extrusion-opacity-transition': { duration: 420, delay: 0 },
-        },
-      },
-      // Selective translucent glass shell ONLY for buildings currently blocking the camera -> train view!
+      // Selective translucent X-ray glass shell ONLY for buildings currently blocking camera -> train!
       {
         id: 'sg-3d-buildings-xray',
         type: 'fill-extrusion',
@@ -538,9 +559,9 @@ export function buildSingapore3DStyle(
         filter: buildXrayBuildingFilter([]),
         paint: {
           'fill-extrusion-base': BUILDING_BASE_EXPR,
-          'fill-extrusion-height': ROOF_TOP_EXPR,
-          'fill-extrusion-color': isNight ? '#38bdf8' : '#93c5fd',
-          'fill-extrusion-opacity': 0.22,
+          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+          'fill-extrusion-color': isNight ? '#38bdf8' : '#e0f2fe',
+          'fill-extrusion-opacity': 0.18,
           'fill-extrusion-vertical-gradient': true,
         },
       }
