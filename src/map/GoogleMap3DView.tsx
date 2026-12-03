@@ -34,7 +34,6 @@ interface GoogleMap3DViewProps {
 }
 
 const DEG2RAD = Math.PI / 180;
-const GLB_CACHE_VER = '2';
 
 function getGlbLineKey(lineId: string): string {
   if (lineId === 'CGL') return 'EWL';
@@ -45,9 +44,10 @@ function getGlbLineKey(lineId: string): string {
   return 'NSL';
 }
 
+/** Always return a clean absolute `.glb` URL (NO query string — Model3DElement checks `.glb` suffix!) */
 function getAbsoluteModelUrl(fileName: string): string {
   const base = import.meta.env.BASE_URL || '/';
-  return new URL(`${base}models/${fileName}?v=${GLB_CACHE_VER}`, window.location.href).href;
+  return new URL(`${base}models/${fileName}`, window.location.href).href;
 }
 
 /**
@@ -305,14 +305,14 @@ export function GoogleMap3DView({
             motion.s
           );
           const glbLine = getGlbLineKey(activeRoute.line.id);
-          const cabUrl = getAbsoluteModelUrl(`mrt-cab-${glbLine}.glb`);
-          const midUrl = getAbsoluteModelUrl(`mrt-mid-${glbLine}.glb`);
+          const cabUrl = getAbsoluteModelUrl(`mrt-smrt-cab-${glbLine}.glb`);
+          const midUrl = getAbsoluteModelUrl(`mrt-smrt-mid-${glbLine}.glb`);
 
-          // Elevated viaducts snap flush onto Google's real 3D viaduct mesh (`RELATIVE_TO_MESH`),
-          // while underground runs glide smoothly at street level (`RELATIVE_TO_GROUND`).
-          const isElevated = pose.depthM === 0;
-          const altMode = isElevated ? 'RELATIVE_TO_MESH' : 'RELATIVE_TO_GROUND';
-          const baseAltM = isElevated ? 0.2 : 1.5;
+          // Always ride right on top of Google's Photorealistic 3D Mesh (`RELATIVE_TO_MESH`)
+          // so the train sits cleanly on Temasek Ave, bridges, and elevated viaducts
+          // without ever sinking underneath reclaimed-land photogrammetry road surfaces!
+          const altMode = 'RELATIVE_TO_MESH';
+          const baseAltM = 0.65;
 
           while (trainModelNodesRef.current.length > cars.length) {
             trainModelNodesRef.current.pop()?.el.remove();
@@ -332,7 +332,7 @@ export function GoogleMap3DView({
                 src: desiredSrc,
                 position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
                 orientation: { heading: carHeading, tilt: 0, roll: 0 },
-                scale: 1.05,
+                scale: 1.32,
                 altitudeMode: altMode,
               });
               mapEl.append(el);
@@ -361,9 +361,9 @@ export function GoogleMap3DView({
           const fy = Math.cos(rad);
           const leadM =
             mode === 'street'
-              ? 30 + Math.min(20, motion.velocityMps * 1.0)
+              ? 18 + Math.min(18, motion.velocityMps * 0.9)
               : mode === 'chase'
-              ? 44
+              ? 36
               : 0;
           const [aimLng, aimLat] = localXYToLngLat(
             tx + fx * leadM,

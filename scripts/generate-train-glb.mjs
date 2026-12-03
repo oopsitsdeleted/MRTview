@@ -45,7 +45,7 @@ class GlbBuilder {
     metallic = 0.1,
     roughness = 0.6,
     emissiveHex = null,
-    doubleSided = false,
+    doubleSided = true,
   }) {
     const rgb = hexToLinearRgb(colorHex);
     const mat = {
@@ -469,19 +469,26 @@ const LINE_STRIPES = {
 };
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
+// Clean old model filenames before writing fresh clean `.glb` assets
+for (const oldFile of fs.readdirSync(OUT_DIR)) {
+  if (oldFile.endsWith('.glb')) {
+    fs.unlinkSync(path.join(OUT_DIR, oldFile));
+  }
+}
+
 let totalBytes = 0;
 
 for (const [lineKey, stripeHex] of Object.entries(LINE_STRIPES)) {
   const cabBuf = buildSmrtCarGlb(stripeHex, true);
   const midBuf = buildSmrtCarGlb(stripeHex, false);
-  fs.writeFileSync(path.join(OUT_DIR, `mrt-cab-${lineKey}.glb`), cabBuf);
-  fs.writeFileSync(path.join(OUT_DIR, `mrt-mid-${lineKey}.glb`), midBuf);
+  fs.writeFileSync(path.join(OUT_DIR, `mrt-smrt-cab-${lineKey}.glb`), cabBuf);
+  fs.writeFileSync(path.join(OUT_DIR, `mrt-smrt-mid-${lineKey}.glb`), midBuf);
   totalBytes += cabBuf.length + midBuf.length;
   console.log(
-    `Generated ${lineKey}: mrt-cab-${lineKey}.glb (${(cabBuf.length / 1024).toFixed(
+    `Generated ${lineKey}: mrt-smrt-cab-${lineKey}.glb (${(cabBuf.length / 1024).toFixed(
       1
-    )} KB), mrt-mid-${lineKey}.glb (${(midBuf.length / 1024).toFixed(1)} KB)`
+    )} KB), mrt-smrt-mid-${lineKey}.glb (${(midBuf.length / 1024).toFixed(1)} KB)`
   );
 }
 
-console.log(`Done! Generated 12 SMRT 3D GLB models (${(totalBytes / 1024).toFixed(1)} KB total) in ${OUT_DIR}`);
+console.log(`Done! Generated 12 Z-up SMRT 3D GLB models (${(totalBytes / 1024).toFixed(1)} KB total) in ${OUT_DIR}`);
