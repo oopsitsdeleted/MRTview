@@ -9,9 +9,11 @@ import {
 } from './cameraDirector';
 import {
   buildSingapore3DStyle,
+  buildZoneBuildingPatterns,
   type MapProvider,
   type VisualTheme,
 } from './styles';
+import type { SgZoneType } from './zoning';
 import {
   getSgTextureImageData,
   registerSgTextures,
@@ -34,7 +36,9 @@ interface MRTMapViewProps {
   speedMps: number;
   theme: VisualTheme;
   mapProvider: MapProvider;
+  zoneType: SgZoneType;
   cameraMode: CameraMode;
+  jumpNonce: number;
   onUserDragFree: () => void;
   onCameraStatusChange?: (status: CameraDirectorStatus) => void;
 }
@@ -114,7 +118,9 @@ export function MRTMapView({
   speedMps,
   theme,
   mapProvider,
+  zoneType,
   cameraMode,
+  jumpNonce,
   onUserDragFree,
   onCameraStatusChange,
 }: MRTMapViewProps) {
@@ -433,7 +439,7 @@ export function MRTMapView({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: buildSingapore3DStyle(theme, mapProvider),
+      style: buildSingapore3DStyle(theme, mapProvider, zoneType),
       center: [pose.lng, pose.lat],
       zoom: 17.7,
       pitch: 79,
@@ -497,8 +503,41 @@ export function MRTMapView({
     const map = mapRef.current;
     if (!map) return;
     styleReadyRef.current = false;
-    map.setStyle(buildSingapore3DStyle(theme, mapProvider), { diff: false });
-  }, [theme, mapProvider]);
+    map.setStyle(buildSingapore3DStyle(theme, mapProvider, zoneType), {
+      diff: false,
+    });
+  }, [theme, mapProvider, zoneType]);
+
+  // Live zero-flicker district-zone building texture swap when crossing Singapore zones!
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current || mapProvider !== 'satellite-3d') return;
+    const { facadePattern, rooftopPattern } = buildZoneBuildingPatterns(
+      theme,
+      zoneType
+    );
+    if (map.getLayer('sg-3d-buildings')) {
+      map.setPaintProperty(
+        'sg-3d-buildings',
+        'fill-extrusion-pattern',
+        facadePattern
+      );
+    }
+    if (map.getLayer('sg-3d-rooftops')) {
+      map.setPaintProperty(
+        'sg-3d-rooftops',
+        'fill-extrusion-pattern',
+        rooftopPattern
+      );
+    }
+  }, [zoneType, theme, mapProvider]);
+
+  // Snap camera immediately when user clicks Jump to Station / Next Stn
+  useEffect(() => {
+    if (jumpNonce > 0) {
+      directorRef.current.reset();
+    }
+  }, [jumpNonce]);
 
   // Refresh network & station overlay colors/markers when active route changes
   useEffect(() => {

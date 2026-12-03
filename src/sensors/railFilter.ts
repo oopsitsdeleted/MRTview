@@ -49,6 +49,7 @@ export class RailFusionEngine {
 
   // Launch & braking timers
   private launchImpulseSec = 0;
+  private postArrivalCooldownSec = 0;
   private hadBrakingThisSeg = false;
   private movingTimeThisSeg = 0;
   private manualHold = false;
@@ -97,6 +98,7 @@ export class RailFusionEngine {
     this.lpf2 = 0;
     this.rawAccelFwd = 0;
     this.launchImpulseSec = 0;
+    this.postArrivalCooldownSec = 0;
     this.hadBrakingThisSeg = false;
     this.movingTimeThisSeg = 0;
     this.manualHold = false;
@@ -168,6 +170,31 @@ export class RailFusionEngine {
     this.axisLock.requestRecalibrate();
   }
 
+  /** Jump cleanly to a specific segment/station index on the active route */
+  jumpToSegment(segmentIndex: number, s = 0): void {
+    const safeIdx = Math.max(
+      0,
+      Math.min(this.route.segments.length - 1, segmentIndex)
+    );
+    this.segmentIndex = safeIdx;
+    this.s = Math.max(0, Math.min(this.route.segments[safeIdx].lengthM, s));
+    this.v = 0;
+    this.lpf1 = 0;
+    this.lpf2 = 0;
+    this.rawAccelFwd = 0;
+    this.launchImpulseSec = 0;
+    this.postArrivalCooldownSec = 0;
+    this.hadBrakingThisSeg = false;
+    this.movingTimeThisSeg = 0;
+    this.manualHold = false;
+    this.routeCompleted = false;
+    this.phase = 'DOCKED';
+    this.curveHistory.length = 0;
+    this.lastCurveSampleS = -999;
+    this.curveLockHoldSec = 0;
+    this.zupt.reset();
+  }
+
   /** Process one 60 Hz IMU sample through the full 1D rail fusion pipeline */
   step(sample: ImuSample): FusionSnapshot {
     let dt = 1 / 60;
@@ -203,11 +230,14 @@ export class RailFusionEngine {
     const corrHx = frame.hx - this.biasHx;
     const corrHy = frame.hy - this.biasHy;
 
-    // 4. Update automatic forward-axis lock
+    this.postArrivalCooldownSec = Math.max(0, this.postArrivalCooldownSec - dt);
+
+    // 4. Update automatic forward-axis lock (skip during post-arrival braking settle cooldown)
     const relYawRight = this.measuredYawRight - this.expectedYawRight;
     const allowLearning =
       !this.routeCompleted &&
       !this.manualHold &&
+      this.postArrivalCooldownSec <= 0 &&
       (this.phase === 'DOCKED' ||
         (this.phase === 'LAUNCHING' && this.movingTimeThisSeg < 12));
     const axisState = this.axisLock.update(
@@ -276,12 +306,16 @@ export class RailFusionEngine {
         this.biasFwd = this.axisLock.projectForward(this.biasHx, this.biasHy);
       }
 
-      // Launch detection: sustained forward acceleration (or unlocked horizontal surge)
+      // Launch detection: sustained positive forward acceleration (ignore braking tails!)
       const launchSignal = axisState.locked
         ? aFwd
         : this.axisLock.getSmoothedHorizontalNorm();
 
-      if (!handJitterGated && launchSignal > 0.22) {
+      if (
+        this.postArrivalCooldownSec <= 0 &&
+        !handJitterGated &&
+        launchSignal > 0.22
+      ) {
         this.launchImpulseSec += dt;
         if (this.launchImpulseSec >= 0.3) {
           this.phase = 'LAUNCHING';
@@ -427,11 +461,22 @@ export class RailFusionEngine {
       }
     }
 
-    // Apply smooth damped correction when curvature match is clearly superior to offset=0
-    if (Number.isFinite(zeroCost) && zeroCost - bestCost > 0.35 && Math.abs(bestOffset) >= 10) {
-      const stepCorrection = bestOffset * Math.min(0.35, dt * 1.8);
+    // Apply smooth forward-safe damped correction when curvature match is clearly superior.
+    // Strictly bounded by forward step size (-0.30*v*dt .. +0.45*v*dt) so the train NEVER
+    // jumps or drives backwards along the rails!
+    if (
+      Number.isFinite(zeroCost) &&
+      zeroCost - bestCost > 0.45 &&
+      Math.abs(bestOffset) >= 12
+    ) {
+      const forwardStep = Math.max(0.01, this.v * dt);
+      const desiredNudge = bestOffset * Math.min(0.18, dt * 0.85);
+      const stepCorrection = Math.max(
+        -0.3 * forwardStep,
+        Math.min(0.45 * forwardStep, desiredNudge)
+      );
       this.s = Math.max(0, Math.min(seg.lengthM, this.s + stepCorrection));
-      this.lastCurveCorrectionM = stepCorrection;
+      this.lastCurveCorrectionM = bestOffset;
       this.curveLockHoldSec = 2.0;
     }
   }
@@ -442,6 +487,7 @@ export class RailFusionEngine {
     this.lpf1 = 0;
     this.lpf2 = 0;
     this.launchImpulseSec = 0;
+    this.postArrivalCooldownSec = 1.6;
     this.hadBrakingThisSeg = false;
     this.movingTimeThisSeg = 0;
     this.curveHistory.length = 0;

@@ -113,7 +113,7 @@ export function compileSegment(
     rawKappa[n - 1] = rawKappa[n - 2];
   }
 
-  // Gaussian-like 5-tap smoothing for clean curvature matching
+  // Gaussian-like 5-tap smoothing + physical railway curvature clamp (R_min ~ 220 m)
   const curvaturesRadPerM: number[] = new Array(n).fill(0);
   const weights = [0.1, 0.2, 0.4, 0.2, 0.1];
   for (let i = 0; i < n; i++) {
@@ -125,7 +125,8 @@ export function compileSegment(
       acc += rawKappa[idx] * w;
       wSum += w;
     }
-    curvaturesRadPerM[i] = acc / wSum;
+    const smoothed = acc / wSum;
+    curvaturesRadPerM[i] = Math.max(-0.0045, Math.min(0.0045, smoothed));
   }
 
   return {
@@ -144,13 +145,13 @@ export function compileSegment(
 
 /**
  * Compute Singapore MRT CBTC speed limit (m/s) given local curvature kappa(s).
- * Comfortable lateral acceleration ~1.1 m/s^2, capped at 22.2 m/s (80 km/h).
+ * Smooth railway envelope: 15.5–22.2 m/s (56–80 km/h) to avoid choppy OSM speed dips.
  */
 export function curvatureSpeedLimitMps(curvatureRadPerM: number): number {
   const absK = Math.abs(curvatureRadPerM);
-  if (absK < 1e-4) return 22.2;
-  const v = Math.sqrt(1.15 / absK);
-  return Math.max(10.5, Math.min(22.2, v));
+  if (absK < 2e-4) return 22.2;
+  const v = Math.sqrt(1.25 / absK);
+  return Math.max(15.5, Math.min(22.2, v));
 }
 
 /** Sample interpolated point, heading, and curvature at arc distance `s` (meters). */
@@ -361,8 +362,14 @@ function sampleWithOffset(
       idx = route.segments.length - 1;
       pos += route.segments[idx].lengthM;
     } else {
-      pos = 0;
-      break;
+      // Cleanly extrapolate trailing cars behind segment 0 along its entry tangent
+      // so 3-car and 6-car trains line up neatly on the station platform instead of stacking at s=0!
+      const startSample = sampleCompiledSegment(route.segments[0], 0);
+      const rad = (startSample.bearingDeg * Math.PI) / 180;
+      const x = startSample.x + Math.sin(rad) * pos;
+      const y = startSample.y + Math.cos(rad) * pos;
+      const [lng, lat] = localXYToLngLat(x, y);
+      return { ...startSample, x, y, lng, lat, s: 0, progress: 0 };
     }
   }
   while (pos > route.segments[idx].lengthM) {

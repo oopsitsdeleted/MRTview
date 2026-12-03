@@ -1,10 +1,12 @@
 import {
   Activity,
   ArrowRight,
+  Building2,
   Compass,
   FastForward,
   Layers,
   MapPin,
+  MapPinned,
   Moon,
   Navigation,
   Pause,
@@ -17,24 +19,29 @@ import {
   Smartphone,
   Sun,
   Vibrate,
+  X,
 } from 'lucide-react';
+import { useState } from 'react';
 import type { CameraDirectorStatus, CameraMode } from '../map/MRTMapView';
 import type { MapProvider, VisualTheme } from '../map/styles';
+import { resolveSingaporeZone, type SgDistrictZone } from '../map/zoning';
 import type {
   DeviceSensorStatus,
   FusionSnapshot,
 } from '../sensors/types';
 import type { OverheadLandmarkResult } from '../services/onemap';
 import { getRollingStockForLine } from '../track/spline';
-import type { TrackPose } from '../track/types';
+import type { ActiveRoute, TrackPose } from '../track/types';
 
 export type TrackingMode = 'simulator' | 'live';
 
 interface GameHudProps {
   mode: TrackingMode;
+  route: ActiveRoute;
   pose: TrackPose;
   snapshot: FusionSnapshot;
   landmark: OverheadLandmarkResult;
+  districtZone: SgDistrictZone;
   theme: VisualTheme;
   mapProvider: MapProvider;
   cameraMode: CameraMode;
@@ -52,6 +59,7 @@ interface GameHudProps {
   onSimCycleSpeed: () => void;
   onSimShakeTest: () => void;
   onSimSkipStation: () => void;
+  onJumpToSegment: (segmentIndex: number) => void;
   onLiveStartSensors: () => void;
   onLiveDepart: () => void;
   onLiveSnapStation: () => void;
@@ -66,9 +74,11 @@ function formatDistance(m: number): string {
 
 export function GameHud({
   mode,
+  route,
   pose,
   snapshot,
   landmark,
+  districtZone,
   theme,
   mapProvider,
   cameraMode,
@@ -86,12 +96,14 @@ export function GameHud({
   onSimCycleSpeed,
   onSimShakeTest,
   onSimSkipStation,
+  onJumpToSegment,
   onLiveStartSensors,
   onLiveDepart,
   onLiveSnapStation,
   onLiveToggleHold,
   onLiveRecalibrateAxis,
 }: GameHudProps) {
+  const [jumpOpen, setJumpOpen] = useState(false);
   const remainingM = Math.max(0, pose.segmentLengthM - pose.s);
   const progressPct = Math.max(0, Math.min(100, pose.progress * 100));
 
@@ -185,6 +197,14 @@ export function GameHud({
               </span>
             </div>
             <span className="depth-tag">-{pose.depthM}m</span>
+          </div>
+
+          <div className="zone-banner">
+            <Building2
+              size={11}
+              style={{ color: districtZone.badgeColor, flexShrink: 0 }}
+            />
+            <span className="zone-name">{districtZone.name}</span>
           </div>
         </div>
 
@@ -335,6 +355,62 @@ export function GameHud({
 
         {/* TACTILE CONTROLS DOCK */}
         <div className="controls-dock">
+          {jumpOpen && (
+            <div
+              className="hud-card jump-popover"
+              role="dialog"
+              aria-label="Jump to MRT Station"
+            >
+              <div className="jump-popover-header">
+                <span>Jump to Station ({route.line.shortName})</span>
+                <button
+                  className="hud-btn"
+                  style={{ padding: '3px 6px' }}
+                  onClick={() => setJumpOpen(false)}
+                  aria-label="Close station jump"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="jump-station-list">
+                {route.segments.map((seg, idx) => {
+                  const st = seg.fromStation;
+                  const stZone = resolveSingaporeZone(st.lng, st.lat);
+                  const isCurrent = idx === pose.segmentIndex;
+                  return (
+                    <button
+                      key={`${seg.id}-${idx}`}
+                      className={`jump-station-item ${isCurrent ? 'current' : ''}`}
+                      onClick={() => {
+                        onJumpToSegment(idx);
+                        setJumpOpen(false);
+                      }}
+                    >
+                      <span className="jump-st-code">{st.code}</span>
+                      <span className="jump-st-name">{st.name}</span>
+                      <span
+                        className="jump-st-zone"
+                        style={{ borderColor: stZone.badgeColor, color: stZone.badgeColor }}
+                      >
+                        {stZone.zoneType === 'cbd-financial'
+                          ? 'CBD'
+                          : stZone.zoneType === 'hdb-heartland'
+                          ? 'HDB'
+                          : stZone.zoneType === 'heritage-conservation'
+                          ? 'Heritage'
+                          : stZone.zoneType === 'condo-greenbelt'
+                          ? 'Condo'
+                          : stZone.zoneType === 'tech-business'
+                          ? 'Tech'
+                          : 'Orchard'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {mode === 'simulator' ? (
             <div className="controls-row">
               <button className="hud-btn primary" onClick={onSimTogglePlay}>
@@ -346,12 +422,20 @@ export function GameHud({
                 <span>{simTimeScale}x</span>
               </button>
               <button
+                className={`hud-btn ${jumpOpen ? 'active' : ''}`}
+                onClick={() => setJumpOpen((o) => !o)}
+                title="Jump directly to any MRT station on this line"
+              >
+                <MapPinned size={14} />
+                <span>Jump Stn</span>
+              </button>
+              <button
                 className="hud-btn warn"
                 onClick={onSimShakeTest}
                 title="Inject 2 seconds of simulated hand-shake jitter to test outlier gating"
               >
                 <Vibrate size={14} />
-                <span>Shake Test</span>
+                <span className="hide-sm">Shake</span>
               </button>
               <button
                 className="hud-btn"
@@ -359,7 +443,7 @@ export function GameHud({
                 title="Jump to next station platform"
               >
                 <SkipForward size={14} />
-                <span className="hide-sm">Next Stn</span>
+                <span className="hide-sm">Next</span>
               </button>
             </div>
           ) : (
@@ -370,9 +454,17 @@ export function GameHud({
                   <span>Departing</span>
                 </button>
               )}
+              <button
+                className={`hud-btn ${jumpOpen ? 'active' : ''}`}
+                onClick={() => setJumpOpen((o) => !o)}
+                title="Snap to any MRT station on this line"
+              >
+                <MapPinned size={14} />
+                <span>Jump Stn</span>
+              </button>
               <button className="hud-btn" onClick={onLiveSnapStation}>
                 <SkipForward size={14} />
-                <span>Snap Stn</span>
+                <span>Snap Next</span>
               </button>
               <button
                 className={`hud-btn ${snapshot.manualHold ? 'warn' : ''}`}

@@ -9,6 +9,7 @@ import {
   type CameraMode,
 } from './map/MRTMapView';
 import type { MapProvider, VisualTheme } from './map/styles';
+import { resolveSingaporeZone } from './map/zoning';
 import { LiveDeviceSensorManager } from './sensors/deviceSensors';
 import { RailFusionEngine } from './sensors/railFilter';
 import {
@@ -57,6 +58,7 @@ export function App() {
 
   const [simPlaying, setSimPlaying] = useState(true);
   const [simTimeScale, setSimTimeScale] = useState(1);
+  const [jumpNonce, setJumpNonce] = useState(0);
   const [oneMapToken, setOneMapToken] = useState<string>(() =>
     getStoredOneMapToken()
   );
@@ -237,6 +239,11 @@ export function App() {
     [activeRoute, snapshot.segmentIndex, snapshot.s]
   );
 
+  const districtZone = useMemo(
+    () => resolveSingaporeZone(currentPose.lng, currentPose.lat),
+    [currentPose.lng, currentPose.lat]
+  );
+
   // Handlers
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) =>
@@ -300,31 +307,48 @@ export function App() {
     simRef.current?.triggerHandShake(2.2);
   }, []);
 
-  const handleSimSkipStation = useCallback(() => {
-    const sim = simRef.current;
-    const engine = fusionRef.current;
-    if (!sim || !engine) return;
-    const gt = sim.getGroundTruth();
-    if (gt.isDwelling) {
-      sim.skipDwell();
-      return;
-    }
-    // Fast-forward simulator to next station arrival cleanly
-    const targetSeg = gt.segmentIndex;
-    for (let i = 0; i < 6000; i++) {
-      const sample = sim.step(1 / 60);
-      engine.step(sample);
-      const nextGt = sim.getGroundTruth();
-      if (nextGt.segmentIndex !== targetSeg || nextGt.completed) {
-        sim.skipDwell();
-        break;
+  const handleJumpToSegment = useCallback(
+    (targetIdx: number) => {
+      const safeIdx = Math.max(
+        0,
+        Math.min(activeRoute.segments.length - 1, targetIdx)
+      );
+      const sim = simRef.current;
+      const engine = fusionRef.current;
+      if (!engine) return;
+
+      engine.jumpToSegment(safeIdx, 0);
+      if (sim && modeRef.current === 'simulator') {
+        sim.jumpToSegment(safeIdx, 1.0);
+        engine.setDwellCountdown(1.0);
+        setGroundTruth(sim.getGroundTruth());
       }
-    }
-    setSnapshot(engine.getSnapshot());
-  }, []);
+      setSnapshot(engine.getSnapshot());
+      const p = sampleRoutePose(activeRoute, safeIdx, 0);
+      setLandmark(landmarkResolverRef.current.resolveSync(p.lng, p.lat));
+      setJumpNonce((n) => n + 1);
+    },
+    [activeRoute]
+  );
+
+  const handleSimSkipStation = useCallback(() => {
+    const engine = fusionRef.current;
+    if (!engine) return;
+    const curIdx = engine.getSnapshot().segmentIndex;
+    const nextIdx =
+      curIdx + 1 < activeRoute.segments.length
+        ? curIdx + 1
+        : activeRoute.isLoop
+        ? 0
+        : curIdx;
+    handleJumpToSegment(nextIdx);
+  }, [activeRoute, handleJumpToSegment]);
 
   const handleUpdateSimConfig = useCallback((patch: Partial<SimulatorConfig>) => {
     simRef.current?.updateConfig(patch);
+    if (patch.phoneYawOffsetDeg !== undefined) {
+      fusionRef.current?.recalibrateAxis();
+    }
     if (simRef.current) {
       setSimConfig(simRef.current.getConfig());
     }
@@ -344,16 +368,20 @@ export function App() {
         speedMps={snapshot.velocityMps}
         theme={theme}
         mapProvider={mapProvider}
+        zoneType={districtZone.zoneType}
         cameraMode={cameraMode}
+        jumpNonce={jumpNonce}
         onUserDragFree={handleUserDragFree}
         onCameraStatusChange={setCameraStatus}
       />
 
       <GameHud
         mode={mode}
+        route={activeRoute}
         pose={currentPose}
         snapshot={snapshot}
         landmark={landmark}
+        districtZone={districtZone}
         theme={theme}
         mapProvider={mapProvider}
         cameraMode={cameraMode}
@@ -371,6 +399,7 @@ export function App() {
         onSimCycleSpeed={handleSimCycleSpeed}
         onSimShakeTest={handleSimShakeTest}
         onSimSkipStation={handleSimSkipStation}
+        onJumpToSegment={handleJumpToSegment}
         onLiveStartSensors={() => {
           void deviceSensorRef.current?.start();
         }}

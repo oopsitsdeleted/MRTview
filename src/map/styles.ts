@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl';
+import type { SgZoneType } from './zoning';
 
 export type VisualTheme = 'cyber-night' | 'daylight-diorama';
 export type MapProvider = 'satellite-3d' | 'onemap-hd' | 'osm-vector';
@@ -50,14 +51,173 @@ const BUCKET_3_EXPR: ExpressionSpecification = [
  * - `onemap-hd`: Official SLA OneMap HD (`Default_HD` / `Night_HD`) + 3D buildings.
  * - `osm-vector`: Custom stylized 3D game vector map (OpenFreeMap).
  */
+/**
+ * Build zone-tailored MapLibre `fill-extrusion-pattern` expressions for both
+ * vertical walls and rooftop caps so Singapore's skyline genuinely reflects
+ * the active corridor district (CBD glass vs HDB heartlands vs Heritage shophouses
+ * vs Condo greenbelt vs Tech business parks).
+ */
+export function buildZoneBuildingPatterns(
+  theme: VisualTheme,
+  zoneType: SgZoneType
+): {
+  facadePattern: ExpressionSpecification;
+  rooftopPattern: ExpressionSpecification;
+} {
+  const t = theme === 'cyber-night' ? 'night' : 'day';
+
+  if (zoneType === 'cbd-financial') {
+    return {
+      facadePattern: [
+        'case',
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 42], ['==', BUCKET_2_EXPR, 0]],
+        `facade-${t}-cbd-blue`,
+        ['>=', BUILDING_HEIGHT_EXPR, 42],
+        `facade-${t}-cbd-bronze`,
+        ['>=', BUILDING_HEIGHT_EXPR, 16],
+        `facade-${t}-condo`,
+        `facade-${t}-shophouse`,
+      ],
+      rooftopPattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 42],
+        `roof-${t}-cbd`,
+        ['>=', BUILDING_HEIGHT_EXPR, 16],
+        `roof-${t}-hdb`,
+        `roof-${t}-shophouse`,
+      ],
+    };
+  }
+
+  if (zoneType === 'hdb-heartland') {
+    return {
+      facadePattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 115],
+        `facade-${t}-cbd-blue`,
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 16], ['==', BUCKET_3_EXPR, 0]],
+        `facade-${t}-hdb-cream`,
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 16], ['==', BUCKET_3_EXPR, 1]],
+        `facade-${t}-hdb-teal`,
+        ['>=', BUILDING_HEIGHT_EXPR, 16],
+        `facade-${t}-hdb-cream`,
+        `facade-${t}-shophouse`,
+      ],
+      rooftopPattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 115],
+        `roof-${t}-cbd`,
+        ['>=', BUILDING_HEIGHT_EXPR, 16],
+        `roof-${t}-hdb`,
+        `roof-${t}-shophouse`,
+      ],
+    };
+  }
+
+  if (zoneType === 'heritage-conservation') {
+    return {
+      facadePattern: [
+        'case',
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 75], ['==', BUCKET_2_EXPR, 0]],
+        `facade-${t}-cbd-blue`,
+        ['>=', BUILDING_HEIGHT_EXPR, 75],
+        `facade-${t}-cbd-bronze`,
+        ['>=', BUILDING_HEIGHT_EXPR, 34],
+        `facade-${t}-hdb-cream`,
+        `facade-${t}-shophouse`,
+      ],
+      rooftopPattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 75],
+        `roof-${t}-cbd`,
+        ['>=', BUILDING_HEIGHT_EXPR, 34],
+        `roof-${t}-hdb`,
+        `roof-${t}-shophouse`,
+      ],
+    };
+  }
+
+  if (zoneType === 'condo-greenbelt') {
+    return {
+      facadePattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 105],
+        `facade-${t}-cbd-bronze`,
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 18], ['==', BUCKET_3_EXPR, 0]],
+        `facade-${t}-condo`,
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 18], ['==', BUCKET_3_EXPR, 1]],
+        `facade-${t}-condo`,
+        ['>=', BUILDING_HEIGHT_EXPR, 18],
+        `facade-${t}-hdb-teal`,
+        `facade-${t}-shophouse`,
+      ],
+      rooftopPattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 105],
+        `roof-${t}-cbd`,
+        ['>=', BUILDING_HEIGHT_EXPR, 18],
+        `roof-${t}-condo`,
+        `roof-${t}-shophouse`,
+      ],
+    };
+  }
+
+  if (zoneType === 'tech-business') {
+    return {
+      facadePattern: [
+        'case',
+        ['all', ['>=', BUILDING_HEIGHT_EXPR, 32], ['==', BUCKET_2_EXPR, 0]],
+        `facade-${t}-cbd-blue`,
+        ['>=', BUILDING_HEIGHT_EXPR, 32],
+        `facade-${t}-cbd-bronze`,
+        `facade-${t}-hdb-teal`,
+      ],
+      rooftopPattern: [
+        'case',
+        ['>=', BUILDING_HEIGHT_EXPR, 32],
+        `roof-${t}-cbd`,
+        `roof-${t}-hdb`,
+      ],
+    };
+  }
+
+  // orchard-civic default (mixed commercial glass towers, malls & condos)
+  return {
+    facadePattern: [
+      'case',
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 70], ['==', BUCKET_2_EXPR, 0]],
+      `facade-${t}-cbd-blue`,
+      ['>=', BUILDING_HEIGHT_EXPR, 70],
+      `facade-${t}-cbd-bronze`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 0]],
+      `facade-${t}-condo`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 1]],
+      `facade-${t}-hdb-teal`,
+      ['>=', BUILDING_HEIGHT_EXPR, 22],
+      `facade-${t}-hdb-cream`,
+      `facade-${t}-shophouse`,
+    ],
+    rooftopPattern: [
+      'case',
+      ['>=', BUILDING_HEIGHT_EXPR, 70],
+      `roof-${t}-cbd`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 0]],
+      `roof-${t}-condo`,
+      ['>=', BUILDING_HEIGHT_EXPR, 22],
+      `roof-${t}-hdb`,
+      `roof-${t}-shophouse`,
+    ],
+  };
+}
+
 export function buildSingapore3DStyle(
   theme: VisualTheme,
-  provider: MapProvider
+  provider: MapProvider,
+  zoneType: SgZoneType = 'cbd-financial'
 ): StyleSpecification {
   const isNight = theme === 'cyber-night';
   const isSatellite = provider === 'satellite-3d';
   const isOneMap = provider === 'onemap-hd';
-  const timeTag = isNight ? 'night' : 'day';
 
   const sources: StyleSpecification['sources'] = {
     openfreemap: {
@@ -303,31 +463,10 @@ export function buildSingapore3DStyle(
 
   // 3D Extruded Singapore Buildings + Dedicated Rooftop Caps!
   if (isSatellite) {
-    const facadePatternExpr: ExpressionSpecification = [
-      'case',
-      ['all', ['>=', BUILDING_HEIGHT_EXPR, 85], ['==', BUCKET_2_EXPR, 0]],
-      `facade-${timeTag}-cbd-blue`,
-      ['>=', BUILDING_HEIGHT_EXPR, 85],
-      `facade-${timeTag}-cbd-bronze`,
-      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 0]],
-      `facade-${timeTag}-hdb-cream`,
-      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 1]],
-      `facade-${timeTag}-hdb-teal`,
-      ['>=', BUILDING_HEIGHT_EXPR, 22],
-      `facade-${timeTag}-condo`,
-      `facade-${timeTag}-shophouse`,
-    ];
-
-    const rooftopPatternExpr: ExpressionSpecification = [
-      'case',
-      ['>=', BUILDING_HEIGHT_EXPR, 85],
-      `roof-${timeTag}-cbd`,
-      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 2]],
-      `roof-${timeTag}-condo`,
-      ['>=', BUILDING_HEIGHT_EXPR, 22],
-      `roof-${timeTag}-hdb`,
-      `roof-${timeTag}-shophouse`,
-    ];
+    const { facadePattern, rooftopPattern } = buildZoneBuildingPatterns(
+      theme,
+      zoneType
+    );
 
     layers.push(
       {
@@ -340,14 +479,11 @@ export function buildSingapore3DStyle(
         paint: {
           'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
           'fill-extrusion-base': BUILDING_BASE_EXPR,
-          'fill-extrusion-pattern': facadePatternExpr,
+          'fill-extrusion-pattern': facadePattern,
           'fill-extrusion-opacity': isNight ? 0.92 : 0.91,
           'fill-extrusion-vertical-gradient': true,
         },
       },
-      // Thin 0.9 m architectural rooftop cap so flat tops display real Singapore rooftops
-      // (HVAC/sky-gardens, HDB SolarNova solar panels + water tanks, condo pools, terracotta tiles)
-      // instead of repeating wall windows!
       {
         id: 'sg-3d-rooftops',
         type: 'fill-extrusion',
@@ -362,7 +498,7 @@ export function buildSingapore3DStyle(
         paint: {
           'fill-extrusion-base': ['max', ['-', BUILDING_HEIGHT_EXPR, 0.1], 0],
           'fill-extrusion-height': ['+', BUILDING_HEIGHT_EXPR, 0.85],
-          'fill-extrusion-pattern': rooftopPatternExpr,
+          'fill-extrusion-pattern': rooftopPattern,
           'fill-extrusion-opacity': 0.96,
         },
       }

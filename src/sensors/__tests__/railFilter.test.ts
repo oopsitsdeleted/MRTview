@@ -224,4 +224,69 @@ describe('1D Rail-Constrained Sensor Fusion Engine (No GPS)', () => {
     expect(curveLockTriggered).toBe(true);
     expect(errAfterCurve).toBeLessThan(errBeforeCurve);
   });
+
+  it('never moves backwards and never exhibits random -1 m/s^2 braking mid-tunnel', () => {
+    const nsl = NETWORK.lines.find((l) => l.id === 'NSL')!;
+    const route = buildActiveRoute(nsl, 'NS17', 'forward'); // Bishan -> Braddell -> Toa Payoh -> Novena -> Newton -> Orchard
+    const engine = new RailFusionEngine(route);
+    const sim = new VirtualMrtSimulator(
+      route,
+      {
+        phoneYawOffsetDeg: 68,
+        phoneTiltDeg: 38,
+        accelBiasMps2: 0.035,
+        accelNoiseStd: 0.045,
+        dwellSeconds: 3.0,
+      },
+      2026
+    );
+
+    let prevSeg = 0;
+    let prevS = 0;
+    let backwardsFrames = 0;
+    let midTunnelHardBrakes = 0;
+
+    for (let i = 0; i < 240 * 60; i++) {
+      const snap = engine.step(sim.step(1 / 60));
+      if (snap.segmentIndex === prevSeg && snap.s < prevS - 1e-4) {
+        backwardsFrames++;
+      }
+      const progress = snap.s / Math.max(1, snap.segmentLengthM);
+      if (progress > 0.15 && progress < 0.62 && snap.filteredAccelFwd < -0.5) {
+        midTunnelHardBrakes++;
+      }
+      prevSeg = snap.segmentIndex;
+      prevS = snap.s;
+    }
+
+    expect(backwardsFrames).toBe(0);
+    expect(midTunnelHardBrakes).toBe(0);
+  });
+
+  it('teleports cleanly via jumpToSegment without desync or inverted braking', () => {
+    const dtl = NETWORK.lines.find((l) => l.id === 'DTL')!;
+    const route = buildActiveRoute(dtl, 'DT15', 'forward');
+    const engine = new RailFusionEngine(route);
+    const sim = new VirtualMrtSimulator(route, { phoneYawOffsetDeg: 75 }, 77);
+
+    // Run briefly then jump directly to segment 3 (Telok Ayer -> Chinatown)
+    for (let i = 0; i < 600; i++) engine.step(sim.step(1 / 60));
+
+    engine.jumpToSegment(3, 0);
+    sim.jumpToSegment(3, 0.8);
+
+    let maxSpeedAfterJump = 0;
+    let minMidAccel = 0;
+    for (let i = 0; i < 25 * 60; i++) {
+      const snap = engine.step(sim.step(1 / 60));
+      if (snap.speedKmh > maxSpeedAfterJump) maxSpeedAfterJump = snap.speedKmh;
+      if (snap.s > 80 && snap.s < snap.segmentLengthM * 0.5) {
+        minMidAccel = Math.min(minMidAccel, snap.filteredAccelFwd);
+      }
+    }
+
+    expect(engine.getSnapshot().segmentIndex).toBe(3);
+    expect(maxSpeedAfterJump).toBeGreaterThan(45);
+    expect(minMidAccel).toBeGreaterThan(-0.35);
+  });
 });

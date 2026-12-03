@@ -58,9 +58,19 @@ export class ForwardAxisLock {
     this.smoothHx += alpha * (hx - this.smoothHx);
     this.smoothHy += alpha * (hy - this.smoothHy);
 
-    // Track intentional phone rotation in hand while locked (with noise deadzone)
-    if (this.locked && Math.abs(relativeYawRightRadPerS) > 0.08) {
-      const dTheta = relativeYawRightRadPerS * dt;
+    // Track intentional phone rotation in hand while locked — strictly gated against
+    // hand shake bursts AND given a 0.24 rad/s deadzone so natural tunnel curve yaw
+    // mismatches (~0.04–0.14 rad/s) NEVER accidentally spin the locked forward axis!
+    if (
+      this.locked &&
+      !handJitterGated &&
+      Math.abs(relativeYawRightRadPerS) > 0.24
+    ) {
+      const clampedRate = Math.max(
+        -0.45,
+        Math.min(0.45, relativeYawRightRadPerS)
+      );
+      const dTheta = clampedRate * dt;
       const c = Math.cos(dTheta);
       const s = Math.sin(dTheta);
       // If phone turns clockwise (+dTheta) relative to train, train's forward

@@ -452,14 +452,14 @@ export class BuildingAvoidingCameraDirector {
       this.initialized = true;
     } else {
       const posAlpha = 1 - Math.exp(-5.4 * dt);
-      const rotAlpha = 1 - Math.exp(-2.4 * dt);
+      const rotAlpha = 1 - Math.exp(-2.1 * dt);
       this.smoothLng += (desiredLng - this.smoothLng) * posAlpha;
       this.smoothLat += (desiredLat - this.smoothLat) * posAlpha;
-      this.smoothBearing =
-        (this.smoothBearing +
-          wrapAngleDeg(desiredBearing - this.smoothBearing) * rotAlpha +
-          360) %
-        360;
+      // Cap maximum camera angular slew rate (36 deg/s) so tight curves & building dodges feel ultra-composed
+      const rawDeltaBearing = wrapAngleDeg(desiredBearing - this.smoothBearing) * rotAlpha;
+      const maxStepDeg = 36 * dt;
+      const clampedDelta = Math.max(-maxStepDeg, Math.min(maxStepDeg, rawDeltaBearing));
+      this.smoothBearing = (this.smoothBearing + clampedDelta + 360) % 360;
       this.smoothPitch += (desiredPitch - this.smoothPitch) * rotAlpha;
       this.smoothZoom += (desiredZoom - this.smoothZoom) * rotAlpha;
     }

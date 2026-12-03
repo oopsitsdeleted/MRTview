@@ -97,6 +97,22 @@ export class VirtualMrtSimulator {
     }
   }
 
+  /** Teleport the simulated train cleanly to any station/segment index on the active route */
+  jumpToSegment(segmentIndex: number, dwellSec = 1.0): void {
+    const safeIdx = Math.max(
+      0,
+      Math.min(this.route.segments.length - 1, segmentIndex)
+    );
+    this.segmentIndex = safeIdx;
+    this.s = 0;
+    this.v = 0;
+    this.a = 0;
+    this.isDwelling = dwellSec > 0;
+    this.dwellRemainingSec = Math.max(0, dwellSec);
+    this.completed = false;
+    this.config.handShakeBurstRemainingSec = 0;
+  }
+
   reset(initialDwellSec = 1.6): void {
     this.simTimeMs = 0;
     this.segmentIndex = 0;
@@ -141,26 +157,26 @@ export class VirtualMrtSimulator {
         const pose = sampleCompiledSegment(seg, this.s);
         kappa = pose.curvatureRadPerM;
 
-        // Look ahead 180 m for upcoming curve speed limits
-        const aheadPose = sampleCompiledSegment(
-          seg,
-          Math.min(seg.lengthM, this.s + 180)
+        // Smooth segment cruise target (never causes sudden mid-tunnel panic braking!)
+        const targetCruise = Math.min(
+          pose.speedLimitMps,
+          seg.lengthM < 750 ? 16.5 : 19.8
         );
-        const targetCruise = Math.min(pose.speedLimitMps, aheadPose.speedLimitMps, 21.0);
 
         const distRemaining = Math.max(0, seg.lengthM - this.s);
-        const nominalBrake = 0.92; // m/s^2
+        const nominalBrake = 0.88; // m/s^2 smooth CBTC station braking
         const brakingDist = (this.v * this.v) / (2 * nominalBrake);
 
         let targetAccel = 0;
-        if (distRemaining <= brakingDist + 16) {
-          // Smooth proportional braking right onto the station platform
-          const requiredDecel = (this.v * this.v) / Math.max(2 * distRemaining, 4);
-          targetAccel = -Math.min(1.15, Math.max(0.35, requiredDecel));
-        } else if (this.v < targetCruise - 0.3) {
-          targetAccel = Math.min(0.92, (targetCruise - this.v) * 0.85);
-        } else if (this.v > targetCruise + 0.4) {
-          targetAccel = -Math.min(0.75, (this.v - targetCruise) * 0.7);
+        if (distRemaining <= brakingDist + 14) {
+          // Single smooth proportional braking profile right onto the next station platform
+          const requiredDecel = (this.v * this.v) / Math.max(2 * distRemaining, 6);
+          targetAccel = -Math.min(1.05, Math.max(0.32, requiredDecel));
+        } else if (this.v < targetCruise - 0.25) {
+          targetAccel = Math.min(0.88, (targetCruise - this.v) * 0.75);
+        } else if (this.v > targetCruise + 0.6) {
+          // Gentle coasting slowdown only (max -0.25 m/s^2, never random hard braking!)
+          targetAccel = -Math.min(0.25, (this.v - targetCruise) * 0.35);
         }
 
         // Jerk-limited S-curve smoothing (~0.65 m/s^3)
