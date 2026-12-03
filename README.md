@@ -18,9 +18,13 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 - When the train passes underneath a mall or skyscraper, only blocking sightline buildings smoothly shift to translucent X-ray glass (`0.18` opacity) alongside subtle Z-axis altitude breathing.
 - Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
 
-### 3. Sleek Articulated 3D SMRT Train Design (`.glb` + MapLibre)
-- Redesigned rolling stock inspired by Singapore's iconic **SMRT C151 / R151** silhouette: matte charcoal-black lower skirt & upper body, crisp horizontal line-colored waist stripe, smooth curved brushed-silver metallic roof with low-profile HVAC pods, recessed black cab windshield framed by a brushed-silver arch & white SMRT crest plaque, 2+2 LED headlights/taillights, dark rubber gangways, and tinted passenger windows showing subtle emerald-green interior seats.
-- Reproducible zero-dependency `.glb` builder ([scripts/generate-train-glb.mjs](scripts/generate-train-glb.mjs)) outputs 12 PBR glTF 2.0 models (`public/models/mrt-cab-<LINE>.glb` & `mrt-mid-<LINE>.glb`) served directly from your origin with zero CORS issues.
+### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` + MapLibre)
+- Custom per-line 3D models exported from Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models served from your own origin with zero CORS issues):
+  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-cab.glb` + `mrt-r151-mid.glb` — white body, red & green twin stripes)
+  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-cab.glb` + `mrt-c951-mid.glb` — white body, dark blue & cyan livery)
+  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-cab.glb` + `mrt-c851e-ccl-mid.glb` — white, black & amber-yellow)
+  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-cab.glb` + `mrt-c851e-nel-mid.glb` — white, black & purple)
+  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-cab.glb` + `mrt-t251-mid.glb` — white, black & TEL brown)
 
 ### 4. Complete 2026 Singapore MRT Network (169 / 169 Real Curved OSM Tracks)
 - **All 8 MRT lines/branches (excluding LRT):**

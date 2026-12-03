@@ -55,41 +55,41 @@ interface TrainTextureSpec {
 }
 
 const TRAIN_TEXTURES: Record<string, TrainTextureSpec> = {
-  // Sleek SMRT-inspired charcoal upper body + line-colored waist stripe + emerald interior seats
+  // Personalized per-line liveries matching the user's Blender mockup (`mrt model.blend`)
   DTL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#005ec4',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#1d3b8a',
+    stripeSecondary: '#38bdf8',
     doorsPerTile: 2,
   },
   CCL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#fa9e0d',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#f59e0b',
+    stripeSecondary: '#171a1f',
     doorsPerTile: 2,
   },
   NEL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#9900aa',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#9333ea',
+    stripeSecondary: '#171a1f',
     doorsPerTile: 2,
   },
   TEL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#9d5b25',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#78350f',
+    stripeSecondary: '#171a1f',
     doorsPerTile: 3,
   },
   NSL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#d42e12',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#dc2626',
+    stripeSecondary: '#16a34a',
     doorsPerTile: 2,
   },
   EWL: {
-    bodyColor: '#252a32',
-    stripePrimary: '#009645',
-    stripeSecondary: '#181b20',
+    bodyColor: '#eef2f6',
+    stripePrimary: '#16a34a',
+    stripeSecondary: '#dc2626',
     doorsPerTile: 2,
   },
 };
@@ -488,41 +488,32 @@ function drawTrainSideTexture(
   size: number,
   spec: TrainTextureSpec
 ) {
-  // Pure matte dark charcoal SMRT upper cabin wall (single livery stripe is extruded cleanly below!)
+  // Crisp white carriage upper wall matching the user's Blender mockup (`white` + sky-blue `window` panes)
   ctx.fillStyle = spec.bodyColor;
   ctx.fillRect(0, 0, size, size);
 
-  // Recessed tinted passenger windows & sliding door pairs with visible emerald interior seats!
+  // Dark upper window-band frame & sky-blue reflective windows + sliding door bays
+  ctx.fillStyle = '#181b20';
+  ctx.fillRect(0, 14, size, 94);
+
   const bayW = size / spec.doorsPerTile;
   for (let i = 0; i < spec.doorsPerTile; i++) {
     const x = i * bayW;
-
-    // 1. Twin sliding door window pair (narrow double panes)
+    // Sliding door twin sky-blue glass panes
     const doorX = x + 5;
     const doorW = bayW * 0.34;
-    ctx.fillStyle = '#090e16';
-    ctx.fillRect(doorX, 16, doorW, 92);
-    // Vertical brushed-steel sliding door center seam
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(doorX + doorW * 0.5 - 1, 10, 2, 108);
-    // Subtle sky reflection on door panes
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.22)';
-    ctx.fillRect(doorX + 2, 22, doorW * 0.4, 22);
-    ctx.fillRect(doorX + doorW * 0.55, 22, doorW * 0.38, 22);
+    ctx.fillStyle = '#7ec8d9';
+    ctx.fillRect(doorX, 22, doorW * 0.44, 78);
+    ctx.fillRect(doorX + doorW * 0.54, 22, doorW * 0.44, 78);
 
-    // 2. Wide passenger cabin window with subtle emerald-green SMRT seats visible inside!
+    // Wide passenger window pane
     const winX = x + bayW * 0.46;
     const winW = bayW * 0.48;
-    ctx.fillStyle = '#090e16';
-    ctx.fillRect(winX, 18, winW, 86);
-    // Emerald/teal interior seat backs peeking through lower half of glass
-    ctx.fillStyle = '#127a61';
-    ctx.fillRect(winX + 4, 62, winW - 8, 36);
-    // Vertical stanchion pole + bright glass reflection strip
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
-    ctx.fillRect(winX + 4, 24, winW - 8, 16);
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-    ctx.fillRect(winX + winW * 0.5 - 0.5, 20, 1.5, 82);
+    ctx.fillStyle = '#7ec8d9';
+    ctx.fillRect(winX, 22, winW, 76);
+    // Subtle light sky reflection highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(winX + 3, 25, winW - 6, 16);
   }
 }
 

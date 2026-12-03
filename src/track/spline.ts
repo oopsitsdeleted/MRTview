@@ -461,102 +461,108 @@ export interface RollingStockSpec {
   textureId: string;
 }
 
-/** Authentic Singapore MRT rolling stock specs — sleek dark-charcoal, brushed-silver roof & line livery stripe */
+/** Personalized per-line Singapore MRT rolling stock matching the custom Blender models */
 export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
+  // Bombardier MOVIA C951 (white body, dark blue & cyan stripes, sky-blue glass)
   DTL: {
     model: 'Bombardier MOVIA C951',
     carCount: 3,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#005ec4',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#1d3b8a',
+    stripeSecondary: '#38bdf8',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-DTL',
   },
+  // Alstom Metropolis C851E Circle Line (white body, black window frame & SMRT yellow-amber)
   CCL: {
-    model: 'Alstom Metropolis C830C',
+    model: 'Alstom Metropolis C851E (CCL)',
     carCount: 3,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#fa9e0d',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#f59e0b',
+    stripeSecondary: '#171a1f',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-CCL',
   },
+  // Kawasaki-CRRC CT251 (white body, TEL brown & black trim)
   TEL: {
     model: 'Kawasaki-CRRC CT251',
     carCount: 4,
-    carLengthM: 22.5,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#9d5b25',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#78350f',
+    stripeSecondary: '#171a1f',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-TEL',
   },
+  // Alstom Metropolis C851E North East Line (white body, black window frame & NEL purple)
   NEL: {
-    model: 'Alstom Metropolis C751C',
+    model: 'Alstom Metropolis C851E (NEL)',
     carCount: 6,
-    carLengthM: 22.5,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#9900aa',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#9333ea',
+    stripeSecondary: '#171a1f',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-NEL',
   },
+  // Alstom Movia R151 (white body, R151 crimson red & green twin stripes)
   NSL: {
-    model: 'SMRT C151 / R151',
+    model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#d42e12',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#dc2626',
+    stripeSecondary: '#16a34a',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-NSL',
   },
+  // Alstom Movia R151 (shared NSL/EWL rolling stock: white + green & red stripes)
   EWL: {
-    model: 'SMRT C151 / R151',
+    model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#009645',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#16a34a',
+    stripeSecondary: '#dc2626',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-EWL',
   },
   CGL: {
-    model: 'SMRT C151 / R151',
+    model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#009645',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#16a34a',
+    stripeSecondary: '#dc2626',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-EWL',
   },
   CCE: {
-    model: 'Alstom Metropolis C830C',
+    model: 'Alstom Metropolis C851E (CCL)',
     carCount: 3,
-    carLengthM: 22.8,
-    carWidthM: 4.7,
-    bodyColor: '#252a32',
-    stripePrimary: '#fa9e0d',
-    stripeSecondary: '#181b20',
-    roofColor: '#9ea6b2',
-    hvacColor: '#8c94a0',
+    carLengthM: 21.6,
+    carWidthM: 4.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#f59e0b',
+    stripeSecondary: '#171a1f',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
     textureId: 'train-side-CCL',
   },
 };
@@ -570,14 +576,15 @@ export interface TrainCarPose3D {
   ring: [number, number][];
 }
 
-/** Sample exact articulated carriage poses along the curved track for Google 3D GLB models */
+/** Sample exact articulated carriage poses along the curved track for Blender GLB models */
 export function sampleTrainCarPoses(
   route: ActiveRoute,
   segmentIndex: number,
   s: number
 ): TrainCarPose3D[] {
   const stock = getRollingStockForLine(route.line.id);
-  const carSpacingM = stock.carLengthM + 1.4;
+  // Matches 21.6 m Blender GLB * 0.92 scale (~19.9 m body) with crisp ~1.0 m coupling gap
+  const carSpacingM = 20.9;
   const out: TrainCarPose3D[] = [];
 
   for (let c = 0; c < stock.carCount; c++) {

@@ -35,13 +35,24 @@ interface GoogleMap3DViewProps {
 
 const DEG2RAD = Math.PI / 180;
 
-function getGlbLineKey(lineId: string): string {
-  if (lineId === 'CGL') return 'EWL';
-  if (lineId === 'CCE') return 'CCL';
-  if (['NSL', 'EWL', 'DTL', 'CCL', 'NEL', 'TEL'].includes(lineId)) {
-    return lineId;
+/** Map every Singapore MRT line to its personalized Blender-modeled rolling stock GLB pair */
+function getBlenderModelFilesForLine(lineId: string): { cab: string; mid: string } {
+  switch (lineId) {
+    case 'DTL':
+      return { cab: 'mrt-c951-cab.glb', mid: 'mrt-c951-mid.glb' };
+    case 'CCL':
+    case 'CCE':
+      return { cab: 'mrt-c851e-ccl-cab.glb', mid: 'mrt-c851e-ccl-mid.glb' };
+    case 'NEL':
+      return { cab: 'mrt-c851e-nel-cab.glb', mid: 'mrt-c851e-nel-mid.glb' };
+    case 'TEL':
+      return { cab: 'mrt-t251-cab.glb', mid: 'mrt-t251-mid.glb' };
+    case 'NSL':
+    case 'EWL':
+    case 'CGL':
+    default:
+      return { cab: 'mrt-r151-cab.glb', mid: 'mrt-r151-mid.glb' };
   }
-  return 'NSL';
 }
 
 /** Always return a clean absolute `.glb` URL (NO query string — Model3DElement checks `.glb` suffix!) */
@@ -231,7 +242,7 @@ export function GoogleMap3DView({
         fullCoords.push({
           lat,
           lng,
-          altitude: seg.underground ? 2 : 8.5,
+          altitude: seg.underground ? 2.4 : 9.4,
         });
       }
     }
@@ -304,15 +315,16 @@ export function GoogleMap3DView({
             motion.segmentIndex,
             motion.s
           );
-          const glbLine = getGlbLineKey(activeRoute.line.id);
-          const cabUrl = getAbsoluteModelUrl(`mrt-smrt-cab-${glbLine}.glb`);
-          const midUrl = getAbsoluteModelUrl(`mrt-smrt-mid-${glbLine}.glb`);
+          const modelFiles = getBlenderModelFilesForLine(activeRoute.line.id);
+          const cabUrl = getAbsoluteModelUrl(modelFiles.cab);
+          const midUrl = getAbsoluteModelUrl(modelFiles.mid);
 
-          // Always ride right on top of Google's Photorealistic 3D Mesh (`RELATIVE_TO_MESH`)
-          // so the train sits cleanly on Temasek Ave, bridges, and elevated viaducts
-          // without ever sinking underneath reclaimed-land photogrammetry road surfaces!
-          const altMode = 'RELATIVE_TO_MESH';
-          const baseAltM = 0.65;
+          // Strictly use `RELATIVE_TO_GROUND` (bare earth DTM) so carriages NEVER jump up
+          // onto tree canopies or building rooftops when passing through parks or HDB estates!
+          // Smoothly align with track polyline height (2.8 m street/ground, 9.8 m elevated viaduct).
+          const isElevated = pose.depthM === 0;
+          const altMode = 'RELATIVE_TO_GROUND';
+          const baseAltM = isElevated ? 9.8 : 2.8;
 
           while (trainModelNodesRef.current.length > cars.length) {
             trainModelNodesRef.current.pop()?.el.remove();
@@ -332,7 +344,7 @@ export function GoogleMap3DView({
                 src: desiredSrc,
                 position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
                 orientation: { heading: carHeading, tilt: 0, roll: 0 },
-                scale: 1.32,
+                scale: 0.92,
                 altitudeMode: altMode,
               });
               mapEl.append(el);
