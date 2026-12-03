@@ -78,18 +78,32 @@ class GlbBuilder {
   }
 
   addQuad(matIdx, p0, p1, p2, p3, nx, ny, nz) {
+    // Convert author coordinates (x=right, y=up, z=back[-Z forward]) into
+    // Google Model3DElement native right-handed Z-up ENU frame:
+    //   x' = x   (East / Right)
+    //   y' = -z  (North / Forward, nose at +11.2, tail at -11.2)
+    //   z' = y   (Up, rail bottom at 0, curved silver roof at +4.05)
+    // Determinant = +1 (preserves triangle winding & outward normals!).
+    const xform = (p) => [p[0], -p[2], p[1]];
+    const nX = nx;
+    const nY = -nz;
+    const nZ = ny;
     const prim = this._getOrCreatePrim(matIdx);
     const base = prim.positions.length / 3;
-    prim.positions.push(...p0, ...p1, ...p2, ...p3);
-    prim.normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    prim.positions.push(...xform(p0), ...xform(p1), ...xform(p2), ...xform(p3));
+    prim.normals.push(nX, nY, nZ, nX, nY, nZ, nX, nY, nZ, nX, nY, nZ);
     prim.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
   addTri(matIdx, p0, p1, p2, nx, ny, nz) {
+    const xform = (p) => [p[0], -p[2], p[1]];
+    const nX = nx;
+    const nY = -nz;
+    const nZ = ny;
     const prim = this._getOrCreatePrim(matIdx);
     const base = prim.positions.length / 3;
-    prim.positions.push(...p0, ...p1, ...p2);
-    prim.normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    prim.positions.push(...xform(p0), ...xform(p1), ...xform(p2));
+    prim.normals.push(nX, nY, nZ, nX, nY, nZ, nX, nY, nZ);
     prim.indices.push(base, base + 1, base + 2);
   }
 
@@ -123,22 +137,22 @@ class GlbBuilder {
     }
 
     const prim = this._getOrCreatePrim(matIdx);
-    // Curved skin
+    // Curved skin (transformed to Z-up ENU: (x, -z, y)!)
     for (let i = 0; i < segs; i++) {
       const a = profile[i];
       const b = profile[i + 1];
       const base = prim.positions.length / 3;
       prim.positions.push(
-        a.x, a.y, z0,
-        a.x, a.y, z1,
-        b.x, b.y, z1,
-        b.x, b.y, z0
+        a.x, -z0, a.y,
+        a.x, -z1, a.y,
+        b.x, -z1, b.y,
+        b.x, -z0, b.y
       );
       prim.normals.push(
-        a.nx, a.ny, 0,
-        a.nx, a.ny, 0,
-        b.nx, b.ny, 0,
-        b.nx, b.ny, 0
+        a.nx, 0, a.ny,
+        a.nx, 0, a.ny,
+        b.nx, 0, b.ny,
+        b.nx, 0, b.ny
       );
       prim.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -280,21 +294,88 @@ class GlbBuilder {
 function buildSmrtCarGlb(stripeHex, isCab) {
   const b = new GlbBuilder();
 
-  const matSkirt = b.addMaterial({ name: 'SkirtCharcoal', colorHex: '#181b20', metallic: 0.25, roughness: 0.72 });
-  const matBody = b.addMaterial({ name: 'UpperCharcoal', colorHex: '#252a32', metallic: 0.2, roughness: 0.55 });
-  const matStripe = b.addMaterial({ name: 'LiveryStripe', colorHex: stripeHex, metallic: 0.15, roughness: 0.42 });
-  const matSilver = b.addMaterial({ name: 'BrushedSilver', colorHex: '#adb4be', metallic: 0.55, roughness: 0.36 });
-  const matGlass = b.addMaterial({ name: 'TintedGlass', colorHex: '#0b121c', alpha: 0.86, metallic: 0.4, roughness: 0.15 });
-  const matSeat = b.addMaterial({ name: 'InteriorSeatTeal', colorHex: '#127a61', metallic: 0.05, roughness: 0.75 });
-  const matGangway = b.addMaterial({ name: 'GangwayRubber', colorHex: '#111317', metallic: 0.05, roughness: 0.9 });
-  const matPlaque = b.addMaterial({ name: 'SmrtWhitePlaque', colorHex: '#f1f5f9', metallic: 0.05, roughness: 0.35 });
-  const matCrest = b.addMaterial({ name: 'SmrtRedCrest', colorHex: '#d42e12', metallic: 0.1, roughness: 0.4 });
-  const matHeadlight = b.addMaterial({ name: 'HeadlightLED', colorHex: '#fffbeb', emissiveHex: '#fef08a', metallic: 0.1, roughness: 0.2 });
+  // NOTE: Google Maps Model3DElement has no IBL cubemap — high metallicFactor renders black!
+  // Use low metallic (0.04-0.12) + subtle ambient emissive lift so the brushed-silver curved roof,
+  // matte charcoal body, crimson SMRT stripe, emerald seats & headlights read crisply in sunlight!
+  const matSkirt = b.addMaterial({
+    name: 'SkirtCharcoal',
+    colorHex: '#2b3038',
+    emissiveHex: '#101318',
+    metallic: 0.05,
+    roughness: 0.78,
+  });
+  const matBody = b.addMaterial({
+    name: 'UpperCharcoal',
+    colorHex: '#3f4652',
+    emissiveHex: '#181c24',
+    metallic: 0.06,
+    roughness: 0.62,
+  });
+  const matStripe = b.addMaterial({
+    name: 'LiveryStripe',
+    colorHex: stripeHex,
+    emissiveHex: stripeHex,
+    metallic: 0.04,
+    roughness: 0.5,
+  });
+  // Gently dim stripe emissive so sunlight shading still shows cleanly on the livery stripe
+  b.materials[matStripe].emissiveFactor = b.materials[matStripe].emissiveFactor.map((v) => v * 0.28);
 
-  // True Singapore MRT carriage proportions (scaled 1.35x for crisp aerial readability)
-  const L = 22.4;
-  const halfL = L / 2; // -11.2 (front) to +11.2 (rear)
-  const halfW = 1.95;  // 3.9 m sleek body width
+  const matSilver = b.addMaterial({
+    name: 'BrushedSilver',
+    colorHex: '#cfd6df',
+    emissiveHex: '#4f5660',
+    metallic: 0.1,
+    roughness: 0.45,
+  });
+  const matGlass = b.addMaterial({
+    name: 'TintedGlass',
+    colorHex: '#101d2e',
+    emissiveHex: '#0a1420',
+    alpha: 0.68,
+    metallic: 0.1,
+    roughness: 0.2,
+  });
+  const matSeat = b.addMaterial({
+    name: 'InteriorSeatTeal',
+    colorHex: '#199e7e',
+    emissiveHex: '#0b4d3d',
+    metallic: 0.02,
+    roughness: 0.75,
+  });
+  const matGangway = b.addMaterial({
+    name: 'GangwayRubber',
+    colorHex: '#1e222a',
+    emissiveHex: '#0b0d12',
+    metallic: 0.02,
+    roughness: 0.9,
+  });
+  const matPlaque = b.addMaterial({
+    name: 'SmrtWhitePlaque',
+    colorHex: '#f8fafc',
+    emissiveHex: '#94a3b8',
+    metallic: 0.02,
+    roughness: 0.4,
+  });
+  const matCrest = b.addMaterial({
+    name: 'SmrtRedCrest',
+    colorHex: '#e11d48',
+    emissiveHex: '#7f1d1d',
+    metallic: 0.05,
+    roughness: 0.4,
+  });
+  const matHeadlight = b.addMaterial({
+    name: 'HeadlightLED',
+    colorHex: '#fffbeb',
+    emissiveHex: '#fef08a',
+    metallic: 0.05,
+    roughness: 0.2,
+  });
+
+  // Realistic Singapore MRT carriage proportions (width 3.2 m, height 3.8 m, length 22.2 m)
+  const L = 22.2;
+  const halfL = L / 2; // -11.1 (front nose) to +11.1 (rear tail)
+  const halfW = 1.65;  // 3.3 m authentic SG MRT gauge body width
 
   // 1. Bogie wheelsets & recessed charcoal underframe skirt (y: 0.0 -> 1.15)
   b.addBox(matGangway, -halfW * 0.78, 0.0, -halfL * 0.88, halfW * 0.78, 0.48, halfL * 0.88);
@@ -312,17 +393,17 @@ function buildSmrtCarGlb(stripeHex, isCab) {
 
   // 5. Sleek low-profile metallic HVAC pods recessed cleanly along the roof spine
   for (const podZ of [-5.2, 5.2]) {
-    b.addBox(matSilver, -1.05, 3.92, podZ - 2.3, 1.05, 4.18, podZ + 2.3);
+    b.addBox(matSilver, -0.86, 3.92, podZ - 2.3, 0.86, 4.16, podZ + 2.3);
   }
 
   // 6. Side passenger windows, sliding door bays & visible emerald-green interior seats!
   const bayCenters = [-7.6, -2.5, 2.5, 7.6];
   for (const cz of bayCenters) {
     for (const side of [-1, 1]) {
-      const wxOuter = side * (halfW + 0.03);
-      const wxInner = side * (halfW - 0.02);
-      const seatX0 = side > 0 ? halfW - 0.14 : -halfW + 0.02;
-      const seatX1 = side > 0 ? halfW - 0.02 : -halfW + 0.14;
+      const wxOuter = side * (halfW + 0.04);
+      const wxInner = side * (halfW - 0.01);
+      const seatX0 = side > 0 ? halfW - 0.02 : -halfW - 0.015;
+      const seatX1 = side > 0 ? halfW + 0.015 : -halfW + 0.02;
 
       // Twin sliding door glass pair
       b.addBox(
@@ -336,13 +417,13 @@ function buildSmrtCarGlb(stripeHex, isCab) {
         Math.min(wxInner, wxOuter), 1.92, cz + 0.25,
         Math.max(wxInner, wxOuter), 3.16, cz + 1.95
       );
-      // Subtle emerald-green SMRT interior seat backs visible right behind window panes!
-      b.addBox(matSeat, seatX0, 1.96, cz + 0.4, seatX1, 2.58, cz + 1.8);
+      // Visible emerald-green SMRT interior seat backs peeking cleanly behind lower glass!
+      b.addBox(matSeat, seatX0, 1.96, cz + 0.42, seatX1, 2.56, cz + 1.78);
       // Silver sliding door center parting seam
       b.addBox(
         matSilver,
-        Math.min(wxInner, side * (halfW + 0.04)), 1.72, cz - 0.93,
-        Math.max(wxInner, side * (halfW + 0.04)), 3.22, cz - 0.87
+        Math.min(wxInner, side * (halfW + 0.05)), 1.72, cz - 0.93,
+        Math.max(wxInner, side * (halfW + 0.05)), 3.22, cz - 0.87
       );
     }
   }
@@ -350,31 +431,30 @@ function buildSmrtCarGlb(stripeHex, isCab) {
   // 7. Front cab nose architecture (matching user's SMRT render!) OR front gangway bellows
   if (isCab) {
     // Sleek brushed-silver outer cab arch surround framing the recessed black windshield!
-    // Left & right vertical silver pillars
-    b.addBox(matSilver, -halfW, 1.18, -halfL, -halfW + 0.26, 3.35, -halfL + 0.58);
-    b.addBox(matSilver, halfW - 0.26, 1.18, -halfL, halfW, 3.35, -halfL + 0.58);
+    b.addBox(matSilver, -halfW, 1.18, -halfL, -halfW + 0.24, 3.35, -halfL + 0.56);
+    b.addBox(matSilver, halfW - 0.24, 1.18, -halfL, halfW, 3.35, -halfL + 0.56);
     // Lower silver headlight valance bar
-    b.addBox(matSilver, -halfW, 1.18, -halfL, halfW, 1.72, -halfL + 0.58);
+    b.addBox(matSilver, -halfW, 1.18, -halfL, halfW, 1.72, -halfL + 0.56);
     // Recessed glossy black front windshield
-    b.addBox(matGlass, -halfW + 0.26, 1.72, -halfL + 0.14, halfW - 0.26, 3.26, -halfL + 0.58);
+    b.addBox(matGlass, -halfW + 0.24, 1.72, -halfL + 0.14, halfW - 0.24, 3.26, -halfL + 0.56);
     // Curved white SMRT crest header plaque at top of windshield
-    b.addBox(matPlaque, -0.82, 2.66, -halfL + 0.08, 0.82, 3.16, -halfL + 0.2);
+    b.addBox(matPlaque, -0.74, 2.66, -halfL + 0.08, 0.74, 3.16, -halfL + 0.2);
     // Crimson SMRT emblem bar on plaque
-    b.addBox(matCrest, -0.58, 2.82, -halfL + 0.05, 0.58, 3.01, -halfL + 0.12);
+    b.addBox(matCrest, -0.52, 2.82, -halfL + 0.05, 0.52, 3.01, -halfL + 0.12);
     // Recessed front coupler pocket in charcoal lower skirt
-    b.addBox(matGangway, -0.62, 0.56, -halfL - 0.04, 0.62, 0.98, -halfL + 0.2);
+    b.addBox(matGangway, -0.56, 0.56, -halfL - 0.04, 0.56, 0.98, -halfL + 0.2);
 
     // 2 + 2 Twin dual round LED headlights on the lower silver valance!
-    for (const hx of [-1.42, -1.06, 1.06, 1.42]) {
-      b.addBox(matHeadlight, hx - 0.11, 1.35, -halfL - 0.04, hx + 0.11, 1.56, -halfL + 0.04);
+    for (const hx of [-1.22, -0.88, 0.88, 1.22]) {
+      b.addBox(matHeadlight, hx - 0.1, 1.35, -halfL - 0.04, hx + 0.1, 1.56, -halfL + 0.04);
     }
   } else {
     // Front flexible rubber gangway connector
-    b.addBox(matGangway, -1.25, 1.05, -halfL - 0.72, 1.25, 3.45, -halfL);
+    b.addBox(matGangway, -1.08, 1.05, -halfL - 0.75, 1.08, 3.45, -halfL);
   }
 
   // Rear dark rubber inter-car gangway connector
-  b.addBox(matGangway, -1.25, 1.05, halfL, 1.25, 3.45, halfL + 0.72);
+  b.addBox(matGangway, -1.08, 1.05, halfL, 1.08, 3.45, halfL + 0.75);
 
   return b.toGlbBuffer();
 }

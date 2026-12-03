@@ -500,8 +500,6 @@ export function MRTMapView({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution:
-          'Imagery © Esri · © OpenStreetMap · OpenFreeMap · OneMap © SLA',
       }),
       'bottom-left'
     );

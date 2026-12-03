@@ -8,6 +8,7 @@ import {
   Layers,
   MapPin,
   MapPinned,
+  Menu,
   Moon,
   Navigation,
   Pause,
@@ -109,6 +110,7 @@ export function GameHud({
   onLiveRecalibrateAxis,
 }: GameHudProps) {
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [jumpLineFilter, setJumpLineFilter] = useState<string>('ALL');
   const [jumpQuery, setJumpQuery] = useState('');
 
@@ -257,7 +259,7 @@ export function GameHud({
               </span>
           </div>
 
-          <div className="zone-banner">
+          <div className="zone-banner hide-mobile">
             <Building2
               size={11}
               style={{ color: districtZone.badgeColor, flexShrink: 0 }}
@@ -266,20 +268,49 @@ export function GameHud({
           </div>
         </div>
 
-        {/* TOP-RIGHT QUICK TOOLBAR */}
-        <div className="hud-toolbar">
+        {/* MOBILE COMPACT TOP-RIGHT ACTIONS (ONLY 2 BUTTONS SO 3D VIEW GETS FRONT-ROW SEAT!) */}
+        <div className="mobile-top-actions">
+          <button
+            className={`hud-btn ${
+              mapProvider === 'google-3d' || mapProvider === 'satellite-3d'
+                ? 'active'
+                : ''
+            }`}
+            onClick={onToggleMapProvider}
+            title="Switch 3D view mode"
+          >
+            <Layers size={14} />
+            <span>{mapProvider === 'google-3d' ? '3D' : mapProvider === 'satellite-3d' ? 'Sat' : mapProvider === 'onemap-hd' ? '1Map' : 'Vec'}</span>
+          </button>
+          <button
+            className={`hud-btn ${mobileMenuOpen ? 'active' : ''}`}
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            aria-label="Toggle controls menu"
+          >
+            {mobileMenuOpen ? <X size={15} /> : <Menu size={15} />}
+          </button>
+        </div>
+
+        {/* TOP-RIGHT QUICK TOOLBAR (ALWAYS VISIBLE ON DESKTOP, CLEAN DROPDOWN ON MOBILE) */}
+        <div className={`hud-toolbar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
           <button
             className="hud-btn"
-            onClick={onOpenGuide}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenGuide();
+            }}
             title="Quick Start Guide & 1-Shot Nearby MRT Detector"
           >
             <HelpCircle size={14} />
-            <span className="hide-sm">Start</span>
+            <span>Start</span>
           </button>
 
           <button
             className="hud-btn"
-            onClick={onOpenRouteSheet}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenRouteSheet();
+            }}
             title="Choose MRT line, station & sensor mode"
           >
             <Route size={14} />
@@ -288,17 +319,20 @@ export function GameHud({
 
           <button
             className="hud-btn"
-            onClick={onToggleTheme}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onToggleTheme();
+            }}
             title="Toggle Night / Daylight lighting"
           >
             {theme === 'cyber-night' ? <Moon size={14} /> : <Sun size={14} />}
-            <span className="hide-sm">
+            <span>
               {theme === 'cyber-night' ? 'Night' : 'Daylight'}
             </span>
           </button>
 
           <button
-            className={`hud-btn ${
+            className={`hud-btn hide-mobile ${
               mapProvider === 'google-3d' || mapProvider === 'satellite-3d'
                 ? 'active'
                 : ''
@@ -312,7 +346,10 @@ export function GameHud({
 
           <button
             className={`hud-btn ${cameraMode === 'free' ? 'warn' : ''}`}
-            onClick={onCycleCamera}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onCycleCamera();
+            }}
             title="Cycle Camera: Street 3D (Low) / Chase 3D / Diorama / Free Orbit"
           >
             {cameraMode === 'street' || cameraMode === 'chase' ? (
@@ -325,11 +362,14 @@ export function GameHud({
 
           <button
             className={`hud-btn ${debugOpen ? 'active' : ''}`}
-            onClick={onToggleDebug}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onToggleDebug();
+            }}
             title="Live IMU Sensor Fusion Telemetry & Settings"
           >
             <SlidersHorizontal size={14} />
-            <span className="hide-sm">IMU</span>
+            <span>IMU</span>
           </button>
         </div>
       </div>
@@ -528,9 +568,9 @@ export function GameHud({
             <div className="controls-row">
               <button className="hud-btn primary" onClick={onSimTogglePlay}>
                 {simPlaying ? <Pause size={14} /> : <Play size={14} />}
-                <span>{simPlaying ? 'Pause' : 'Ride'}</span>
+                <span className="hide-sm">{simPlaying ? 'Pause' : 'Ride'}</span>
               </button>
-              <button className="hud-btn" onClick={onSimCycleSpeed}>
+              <button className="hud-btn hide-mobile" onClick={onSimCycleSpeed}>
                 <FastForward size={14} />
                 <span>{simTimeScale}x</span>
               </button>
@@ -540,10 +580,10 @@ export function GameHud({
                 title="Jump directly to any MRT station on this line"
               >
                 <MapPinned size={14} />
-                <span>Jump Stn</span>
+                <span className="hide-sm">Jump Stn</span>
               </button>
               <button
-                className="hud-btn warn"
+                className="hud-btn warn hide-mobile"
                 onClick={onSimShakeTest}
                 title="Inject 2 seconds of simulated hand-shake jitter to test outlier gating"
               >
@@ -564,7 +604,7 @@ export function GameHud({
               {snapshot.phase === 'DOCKED' && (
                 <button className="hud-btn primary" onClick={onLiveDepart}>
                   <Play size={14} />
-                  <span>Departing</span>
+                  <span>Go</span>
                 </button>
               )}
               <button
@@ -573,21 +613,22 @@ export function GameHud({
                 title="Snap to any MRT station on this line"
               >
                 <MapPinned size={14} />
-                <span>Jump Stn</span>
+                <span className="hide-sm">Jump</span>
               </button>
-              <button className="hud-btn" onClick={onLiveSnapStation}>
+              <button className="hud-btn" onClick={onLiveSnapStation} title="Snap to next station">
                 <SkipForward size={14} />
-                <span>Snap Next</span>
+                <span className="hide-sm">Snap Next</span>
               </button>
               <button
                 className={`hud-btn ${snapshot.manualHold ? 'warn' : ''}`}
                 onClick={onLiveToggleHold}
+                title="Pause/resume during tunnel signal hold"
               >
                 <Pause size={14} />
-                <span>{snapshot.manualHold ? 'Resume' : 'Hold'}</span>
+                <span className="hide-sm">{snapshot.manualHold ? 'Resume' : 'Hold'}</span>
               </button>
               <button
-                className="hud-btn"
+                className="hud-btn hide-mobile"
                 onClick={onLiveRecalibrateAxis}
                 title="Re-learn phone orientation on next train acceleration"
               >

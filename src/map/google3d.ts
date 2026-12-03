@@ -76,7 +76,8 @@ let loadPromise: Promise<GoogleMaps3DLibrary> | null = null;
 
 /**
  * Dynamically load Google Maps JS API (`maps3d` Photorealistic 3D Tiles) on demand.
- * Keeps bundle size zero for users without a Google Cloud API key.
+ * Uses Google's official global callback + readiness polling so the very first paste
+ * of an API key ALWAYS resolves cleanly (zero white-screen race condition!).
  */
 export function loadGoogleMaps3DLibrary(
   apiKey: string
@@ -99,51 +100,73 @@ export function loadGoogleMaps3DLibrary(
         };
       };
       gm_authFailure?: () => void;
+      __mrtviewGmapsReady?: () => void;
     };
 
-    const finishImport = async () => {
-      try {
-        if (!win.google?.maps?.importLibrary) {
-          throw new Error(
-            'Google Maps 3D library failed to initialize. Check that Maps JavaScript API & Map Tiles API are enabled for your key.'
-          );
+    let settled = false;
+    const safeResolve = (lib: GoogleMaps3DLibrary) => {
+      if (settled) return;
+      settled = true;
+      resolve(lib);
+    };
+    const safeReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      loadPromise = null;
+      reject(err);
+    };
+
+    const waitForImportLibrary = async (deadlineMs: number) => {
+      while (Date.now() < deadlineMs) {
+        if (win.google?.maps?.importLibrary) {
+          try {
+            const lib = (await win.google.maps.importLibrary(
+              'maps3d'
+            )) as GoogleMaps3DLibrary;
+            if (!lib?.Map3DElement) {
+              throw new Error(
+                'Map3DElement is unavailable. Ensure Maps JavaScript API & Map Tiles API are enabled.'
+              );
+            }
+            safeResolve(lib);
+            return;
+          } catch (err) {
+            safeReject(
+              err instanceof Error
+                ? err
+                : new Error('Failed to import Google Maps 3D library.')
+            );
+            return;
+          }
         }
-        const lib = (await win.google.maps.importLibrary(
-          'maps3d'
-        )) as GoogleMaps3DLibrary;
-        if (!lib?.Map3DElement) {
-          throw new Error(
-            'Map3DElement is unavailable. Ensure billing & Map Tiles API are enabled on your Google Cloud project.'
-          );
-        }
-        resolve(lib);
-      } catch (err) {
-        loadPromise = null;
-        reject(
-          err instanceof Error
-            ? err
-            : new Error('Failed to import Google Maps 3D library.')
-        );
+        await new Promise((r) => setTimeout(r, 40));
       }
+      safeReject(
+        new Error(
+          'Timed out waiting for Google Maps 3D library. Check your API key and network connection.'
+        )
+      );
     };
 
-    // If Google Maps JS is already loaded for this key, just import `maps3d`
+    // If Maps JS API is already initialized for this key, import `maps3d` immediately
     if (win.google?.maps?.importLibrary) {
-      void finishImport();
+      void waitForImportLibrary(Date.now() + 5000);
       return;
     }
 
-    // Remove any stale script from an earlier invalid key
     const existing = document.getElementById('mrtview-gmaps-script');
     if (existing) existing.remove();
 
     win.gm_authFailure = () => {
-      loadPromise = null;
-      reject(
+      safeReject(
         new Error(
-          'Google Maps rejected this API key (check HTTP referrer restrictions, billing, and Map Tiles API).'
+          'Google Maps rejected this API key (check HTTP referrer restrictions, Maps JavaScript API, and Map Tiles API).'
         )
       );
+    };
+
+    win.__mrtviewGmapsReady = () => {
+      void waitForImportLibrary(Date.now() + 6000);
     };
 
     const script = document.createElement('script');
@@ -152,16 +175,16 @@ export function loadGoogleMaps3DLibrary(
     script.defer = true;
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       key
-    )}&v=beta&loading=async&libraries=maps3d`;
+    )}&v=beta&loading=async&libraries=maps3d&callback=__mrtviewGmapsReady`;
 
     script.onload = () => {
-      void finishImport();
+      // Backup trigger in case callback already fired or script loaded from cache
+      void waitForImportLibrary(Date.now() + 6000);
     };
     script.onerror = () => {
-      loadPromise = null;
-      reject(
+      safeReject(
         new Error(
-          'Network error loading Google Maps 3D script. Are you offline?'
+          'Network error loading Google Maps 3D script. Check your internet connection.'
         )
       );
     };

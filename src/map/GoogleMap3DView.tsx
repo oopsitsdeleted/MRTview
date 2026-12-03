@@ -34,6 +34,7 @@ interface GoogleMap3DViewProps {
 }
 
 const DEG2RAD = Math.PI / 180;
+const GLB_CACHE_VER = '2';
 
 function getGlbLineKey(lineId: string): string {
   if (lineId === 'CGL') return 'EWL';
@@ -46,15 +47,15 @@ function getGlbLineKey(lineId: string): string {
 
 function getAbsoluteModelUrl(fileName: string): string {
   const base = import.meta.env.BASE_URL || '/';
-  return new URL(`${base}models/${fileName}`, window.location.href).href;
+  return new URL(`${base}models/${fileName}?v=${GLB_CACHE_VER}`, window.location.href).href;
 }
 
 /**
  * Photorealistic 3D Singapore Viewer powered by Google Maps `maps3d` (Photorealistic 3D Tiles).
- * Renders real aerial photo-textured HDBs, malls, skyscrapers, trees, and viaducts with:
- * - Articulated 3D SMRT GLB train models (`Model3DElement`) bending along real curved OSM tracks
- * - X-ray glowing route & train silhouette (`drawsOccludedSegments: true`) visible even beneath skyscrapers
- * - Smooth 60 FPS street-level chase camera & in-app Maps Demo Key / Free-Tier setup documentation
+ * - Host container stays permanently mounted so pasting an API key loads immediately (0 white screens!)
+ * - Renders sleek Z-up daylight-lit 3D SMRT `.glb` articulated carriages (`Model3DElement`)
+ *   sitting flush on real elevated viaducts (`RELATIVE_TO_MESH`) or street level underground
+ * - Draws the glowing X-ray MRT track (`drawsOccludedSegments: true`) right through real buildings
  */
 export function GoogleMap3DView({
   route,
@@ -76,10 +77,8 @@ export function GoogleMap3DView({
     Array<{
       el: InstanceType<NonNullable<GoogleMaps3DLibrary['Model3DElement']>>;
       src: string;
+      altMode: string;
     }>
-  >([]);
-  const trainXrayNodesRef = useRef<
-    Array<InstanceType<GoogleMaps3DLibrary['Polygon3DElement']>>
   >([]);
 
   const [draftKey, setDraftKey] = useState(apiKey);
@@ -96,7 +95,7 @@ export function GoogleMap3DView({
     lat: 1.285,
     heading: 0,
     tilt: 76,
-    range: 195,
+    range: 190,
   });
 
   useEffect(() => {
@@ -107,10 +106,10 @@ export function GoogleMap3DView({
     camStateRef.current.initialized = false;
   }, [route, jumpNonce]);
 
-  // Load Google Photorealistic 3D library & mount `<gmp-map-3d>` when API key is present
+  // Load Google Photorealistic 3D library & mount `<gmp-map-3d>` cleanly whenever apiKey is set
   useEffect(() => {
     const trimmed = apiKey.trim();
-    if (!trimmed || !hostRef.current) {
+    if (!trimmed) {
       setReady(false);
       setLoading(false);
       return;
@@ -139,10 +138,14 @@ export function GoogleMap3DView({
         );
 
         const mapEl = new lib.Map3DElement({
-          center: { lat: pose.lat, lng: pose.lng, altitude: 14 },
+          center: {
+            lat: pose.lat,
+            lng: pose.lng,
+            altitude: pose.depthM === 0 ? 16 : 12,
+          },
           heading: pose.bearingDeg,
           tilt: 76,
-          range: 195,
+          range: 190,
           mode: 'HYBRID',
           defaultUIHidden: true,
         });
@@ -201,7 +204,6 @@ export function GoogleMap3DView({
       detachListeners?.();
       routeNodesRef.current = [];
       trainModelNodesRef.current = [];
-      trainXrayNodesRef.current = [];
       mapElRef.current = null;
       if (hostRef.current) hostRef.current.innerHTML = '';
     };
@@ -218,11 +220,8 @@ export function GoogleMap3DView({
     }
     routeNodesRef.current = [];
 
-    // Clear train carriage pools when switching lines so GLB livery swaps cleanly
     for (const m of trainModelNodesRef.current) m.el.remove();
     trainModelNodesRef.current = [];
-    for (const p of trainXrayNodesRef.current) p.remove();
-    trainXrayNodesRef.current = [];
 
     const fullCoords: Array<{ lat: number; lng: number; altitude: number }> = [];
     for (const seg of route.segments) {
@@ -232,7 +231,7 @@ export function GoogleMap3DView({
         fullCoords.push({
           lat,
           lng,
-          altitude: seg.underground ? 3 : 9,
+          altitude: seg.underground ? 2 : 8.5,
         });
       }
     }
@@ -240,7 +239,7 @@ export function GoogleMap3DView({
     if (fullCoords.length >= 2) {
       const trackLine = new lib.Polyline3DElement({
         strokeColor: route.line.color,
-        strokeWidth: 9,
+        strokeWidth: 8,
         altitudeMode: 'RELATIVE_TO_GROUND',
         drawsOccludedSegments: true,
       });
@@ -272,7 +271,7 @@ export function GoogleMap3DView({
     }
   }, [ready, route]);
 
-  // 60 FPS articulated 3D SMRT GLB train models + X-ray Polygon3D silhouette + smooth chase camera
+  // 60 FPS articulated 3D SMRT GLB train models + smooth chase camera
   useEffect(() => {
     if (!ready) return;
 
@@ -296,9 +295,10 @@ export function GoogleMap3DView({
           motion.s
         );
 
-        // Sync articulated 3D SMRT carriages (~30 Hz keeps DOM updates crisp and silky)
-        if (nowMs - lastTrainSyncMs >= 33) {
+        // Sync articulated 3D SMRT GLB carriages (~30 Hz keeps DOM updates smooth & crisp)
+        if (nowMs - lastTrainSyncMs >= 33 && lib.Model3DElement) {
           lastTrainSyncMs = nowMs;
+          const ModelCtor = lib.Model3DElement;
           const cars = sampleTrainCarPoses(
             activeRoute,
             motion.segmentIndex,
@@ -307,78 +307,48 @@ export function GoogleMap3DView({
           const glbLine = getGlbLineKey(activeRoute.line.id);
           const cabUrl = getAbsoluteModelUrl(`mrt-cab-${glbLine}.glb`);
           const midUrl = getAbsoluteModelUrl(`mrt-mid-${glbLine}.glb`);
-          const baseAltM = pose.depthM === 0 ? 8.5 : 2.2;
 
-          // 1. Real 3D SMRT GLB train models (`Model3DElement`)
-          if (lib.Model3DElement) {
-            const ModelCtor = lib.Model3DElement;
-            while (trainModelNodesRef.current.length > cars.length) {
-              trainModelNodesRef.current.pop()?.el.remove();
-            }
-            for (let i = 0; i < cars.length; i++) {
-              const car = cars[i];
-              const desiredSrc = car.isLead || car.isTail ? cabUrl : midUrl;
-              const carHeading = car.isTail
-                ? (car.bearingDeg + 180) % 360
-                : car.bearingDeg;
+          // Elevated viaducts snap flush onto Google's real 3D viaduct mesh (`RELATIVE_TO_MESH`),
+          // while underground runs glide smoothly at street level (`RELATIVE_TO_GROUND`).
+          const isElevated = pose.depthM === 0;
+          const altMode = isElevated ? 'RELATIVE_TO_MESH' : 'RELATIVE_TO_GROUND';
+          const baseAltM = isElevated ? 0.2 : 1.5;
 
-              let entry = trainModelNodesRef.current[i];
-              if (!entry || entry.src !== desiredSrc) {
-                entry?.el.remove();
-                const el = new ModelCtor({
-                  src: desiredSrc,
-                  position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
-                  orientation: { heading: carHeading, tilt: 0, roll: 0 },
-                  scale: 1.15,
-                  altitudeMode: 'RELATIVE_TO_GROUND',
-                });
-                mapEl.append(el);
-                entry = { el, src: desiredSrc };
-                trainModelNodesRef.current[i] = entry;
-              } else {
-                entry.el.position = {
-                  lat: car.lat,
-                  lng: car.lng,
-                  altitude: baseAltM,
-                };
-                entry.el.orientation = {
-                  heading: carHeading,
-                  tilt: 0,
-                  roll: 0,
-                };
-              }
-            }
-          }
-
-          // 2. Crisp X-ray carriage silhouette (`Polygon3DElement` using modern `path`!)
-          // Always visible right through photo-textured skyscrapers when underground!
-          while (trainXrayNodesRef.current.length > cars.length) {
-            trainXrayNodesRef.current.pop()?.remove();
-          }
-          while (trainXrayNodesRef.current.length < cars.length) {
-            const poly = new lib.Polygon3DElement({
-              fillColor: 'rgba(24, 27, 32, 0.55)',
-              strokeColor: activeRoute.line.color,
-              strokeWidth: 3,
-              altitudeMode: 'RELATIVE_TO_GROUND',
-              extruded: true,
-              drawsOccludedSegments: true,
-            });
-            mapEl.append(poly);
-            trainXrayNodesRef.current.push(poly);
+          while (trainModelNodesRef.current.length > cars.length) {
+            trainModelNodesRef.current.pop()?.el.remove();
           }
 
           for (let i = 0; i < cars.length; i++) {
-            const pts = cars[i].ring.map(([lng, lat]) => ({
-              lat,
-              lng,
-              altitude: baseAltM + 4.4,
-            }));
-            const poly = trainXrayNodesRef.current[i];
-            if ('path' in poly) {
-              poly.path = pts;
+            const car = cars[i];
+            const desiredSrc = car.isLead || car.isTail ? cabUrl : midUrl;
+            const carHeading = car.isTail
+              ? (car.bearingDeg + 180) % 360
+              : car.bearingDeg;
+
+            let entry = trainModelNodesRef.current[i];
+            if (!entry || entry.src !== desiredSrc || entry.altMode !== altMode) {
+              entry?.el.remove();
+              const el = new ModelCtor({
+                src: desiredSrc,
+                position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
+                orientation: { heading: carHeading, tilt: 0, roll: 0 },
+                scale: 1.05,
+                altitudeMode: altMode,
+              });
+              mapEl.append(el);
+              entry = { el, src: desiredSrc, altMode };
+              trainModelNodesRef.current[i] = entry;
             } else {
-              poly.outerCoordinates = pts;
+              entry.el.position = {
+                lat: car.lat,
+                lng: car.lng,
+                altitude: baseAltM,
+              };
+              entry.el.orientation = {
+                heading: carHeading,
+                tilt: 0,
+                roll: 0,
+              };
             }
           }
         }
@@ -391,9 +361,9 @@ export function GoogleMap3DView({
           const fy = Math.cos(rad);
           const leadM =
             mode === 'street'
-              ? 32 + Math.min(22, motion.velocityMps * 1.1)
+              ? 30 + Math.min(20, motion.velocityMps * 1.0)
               : mode === 'chase'
-              ? 46
+              ? 44
               : 0;
           const [aimLng, aimLat] = localXYToLngLat(
             tx + fx * leadM,
@@ -403,7 +373,7 @@ export function GoogleMap3DView({
           const targetTilt = mode === 'street' ? 76 : mode === 'chase' ? 64 : 52;
           const targetRange =
             mode === 'street'
-              ? 185 + Math.min(35, motion.velocityMps * 1.3)
+              ? 180 + Math.min(35, motion.velocityMps * 1.3)
               : mode === 'chase'
               ? 330
               : 540;
@@ -432,7 +402,7 @@ export function GoogleMap3DView({
           mapEl.center = {
             lat: cs.lat,
             lng: cs.lng,
-            altitude: pose.depthM === 0 ? 18 : 12,
+            altitude: pose.depthM === 0 ? 16 : 12,
           };
           mapEl.heading = cs.heading;
           mapEl.tilt = cs.tilt;
@@ -447,144 +417,143 @@ export function GoogleMap3DView({
     return () => cancelAnimationFrame(rafId);
   }, [ready, liveMotionRef]);
 
-  // No Google Maps API key configured yet (or auth failure) -> complete 1-card setup & Demo Key docs
-  if (!apiKey.trim() || errorMsg) {
-    return (
-      <div className="g3d-setup-backdrop">
-        <div className="hud-card g3d-setup-card">
-          <div className="g3d-setup-header">
-            <KeyRound size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: 15 }}>
-                Google Photorealistic 3D Singapore (Real 3D)
-              </h3>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: 'var(--text-secondary)',
-                  marginTop: 2,
-                }}
-              >
-                Real aerial photo-textured HDBs, malls, Marina Bay &amp; articulated 3D SMRT GLB trains
-              </div>
-            </div>
-          </div>
-
-          {errorMsg && (
-            <div className="lockout-box" style={{ marginTop: 10 }}>
-              <AlertTriangle
-                size={15}
-                style={{ color: 'var(--warn)', flexShrink: 0 }}
-              />
-              <div style={{ fontSize: 11 }}>
-                <strong>Could not load Real 3D:</strong> {errorMsg}
-                <div style={{ marginTop: 3, opacity: 0.9 }}>
-                  If you used a <strong>Maps Demo Key</strong>, Google may restrict
-                  Photorealistic 3D (<code>maps3d</code>) to a standard Google Cloud key
-                  with <strong>Map Tiles API</strong> enabled (still 1,000 free loads/month).
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="g3d-options-box">
-            <div className="g3d-option-item">
-              <strong>Option A — Maps Demo Key (Fastest · No Credit Card)</strong>
-              <p>
-                With a personal <code>@gmail.com</code> account, generate a free{' '}
-                <strong>Maps Demo Key</strong> for local testing/prototyping. Note: demo
-                keys carry tight dev-only quotas and Google may restrict the{' '}
-                <code>maps3d</code> Enterprise SKU on some accounts — never commit a
-                demo key to a public repo.
-              </p>
-            </div>
-            <div className="g3d-option-item">
-              <strong>Option B — Google Cloud Free Tier (1,000 Free Loads / Month)</strong>
-              <p>
-                Enable <strong>Maps JavaScript API</strong> &amp;{' '}
-                <strong>Map Tiles API</strong>, then set a hard daily quota cap (e.g.{' '}
-                <strong>30 loads/day</strong>) in Cloud Console so it can never charge
-                past the free tier.
-              </p>
-            </div>
-          </div>
-
-          <form
-            className="g3d-key-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (draftKey.trim()) {
-                setErrorMsg(null);
-                onSaveApiKey(draftKey.trim());
-              }
-            }}
-          >
-            <input
-              type="password"
-              className="hud-input"
-              placeholder="Paste Maps Demo Key or Cloud API Key (AIza...)"
-              value={draftKey}
-              onChange={(e) => setDraftKey(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="hud-btn primary"
-              disabled={!draftKey.trim()}
-            >
-              Load Real 3D
-            </button>
-          </form>
-
-          <div className="g3d-privacy-note">
-            <ShieldCheck size={12} style={{ color: 'var(--good)', flexShrink: 0 }} />
-            <span>
-              Saved locally in your browser&apos;s <code>localStorage</code> only — never
-              sent to any server except Google Maps.
-            </span>
-          </div>
-
-          <div className="g3d-footer-row">
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <a
-                href="https://developers.google.com/maps/get-started"
-                target="_blank"
-                rel="noreferrer"
-                className="g3d-link"
-              >
-                <span>Maps Demo Key Docs</span>
-                <ExternalLink size={12} />
-              </a>
-              <a
-                href="https://console.cloud.google.com/google/maps-apis/api-list"
-                target="_blank"
-                rel="noreferrer"
-                className="g3d-link"
-              >
-                <span>Google Cloud Console</span>
-                <ExternalLink size={12} />
-              </a>
-            </div>
-            <button className="hud-btn" onClick={onFallbackToFreeMap}>
-              <Layers size={13} />
-              <span>Use Free Satellite AR</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const showSetupOverlay = !apiKey.trim() || Boolean(errorMsg);
 
   return (
     <div className="mrt-map-canvas" style={{ position: 'relative' }}>
+      {/* Permanently mounted host container prevents first-key white-screen ref race */}
       <div
         ref={hostRef}
         className="mrt-map-canvas"
         aria-label="Google Photorealistic 3D Singapore MRT Map"
       />
-      {loading && (
+
+      {loading && !showSetupOverlay && (
         <div className="g3d-loading-badge hud-card">
           <Loader2 size={14} className="spin" />
           <span>Streaming Photorealistic 3D Singapore…</span>
+        </div>
+      )}
+
+      {showSetupOverlay && (
+        <div className="g3d-setup-backdrop">
+          <div className="hud-card g3d-setup-card">
+            <div className="g3d-setup-header">
+              <KeyRound size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15 }}>
+                  Google Photorealistic 3D Singapore (Real 3D)
+                </h3>
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--text-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  Real aerial photo-textured HDBs, malls, Marina Bay &amp; 3D SMRT trains
+                </div>
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="lockout-box" style={{ marginTop: 10 }}>
+                <AlertTriangle
+                  size={15}
+                  style={{ color: 'var(--warn)', flexShrink: 0 }}
+                />
+                <div style={{ fontSize: 11 }}>
+                  <strong>Could not load Real 3D:</strong> {errorMsg}
+                  <div style={{ marginTop: 3, opacity: 0.9 }}>
+                    If you used a <strong>Maps Demo Key</strong>, Google may restrict
+                    Photorealistic 3D (<code>maps3d</code>) on some accounts to a standard
+                    Google Cloud key with <strong>Map Tiles API</strong> enabled (1,000
+                    free loads/month).
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="g3d-options-box">
+              <div className="g3d-option-item">
+                <strong>Option A — Maps Demo Key (Fastest · No Credit Card)</strong>
+                <p>
+                  With a personal <code>@gmail.com</code> account, generate a free{' '}
+                  <strong>Maps Demo Key</strong> for local testing/prototyping. Demo keys
+                  carry dev-only quotas — never commit one to a public repo.
+                </p>
+              </div>
+              <div className="g3d-option-item">
+                <strong>Option B — Google Cloud Free Tier (1,000 Free Loads / Month)</strong>
+                <p>
+                  Enable <strong>Maps JavaScript API</strong> &amp;{' '}
+                  <strong>Map Tiles API</strong>, then set a daily quota cap (e.g.{' '}
+                  <strong>30 loads/day</strong>) in Cloud Console so it never charges.
+                </p>
+              </div>
+            </div>
+
+            <form
+              className="g3d-key-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (draftKey.trim()) {
+                  setErrorMsg(null);
+                  onSaveApiKey(draftKey.trim());
+                }
+              }}
+            >
+              <input
+                type="password"
+                className="hud-input"
+                placeholder="Paste Maps Demo Key or Cloud API Key (AIza...)"
+                value={draftKey}
+                onChange={(e) => setDraftKey(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="hud-btn primary"
+                disabled={!draftKey.trim()}
+              >
+                Load Real 3D
+              </button>
+            </form>
+
+            <div className="g3d-privacy-note">
+              <ShieldCheck size={12} style={{ color: 'var(--good)', flexShrink: 0 }} />
+              <span>
+                Saved locally in your browser&apos;s <code>localStorage</code> only — never
+                sent anywhere except Google Maps.
+              </span>
+            </div>
+
+            <div className="g3d-footer-row">
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <a
+                  href="https://developers.google.com/maps/get-started"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="g3d-link"
+                >
+                  <span>Maps Demo Key Docs</span>
+                  <ExternalLink size={12} />
+                </a>
+                <a
+                  href="https://console.cloud.google.com/google/maps-apis/api-list"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="g3d-link"
+                >
+                  <span>Google Cloud Console</span>
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+              <button className="hud-btn" onClick={onFallbackToFreeMap}>
+                <Layers size={13} />
+                <span>Use Free Satellite AR</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

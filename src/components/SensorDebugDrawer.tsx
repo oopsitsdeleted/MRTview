@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GroundTruthState } from '../sensors/simulator';
 import type {
   DeviceSensorStatus,
@@ -98,6 +98,11 @@ export function SensorDebugDrawer({
   const accelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const gyroCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const speedCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [gmapsDraft, setGmapsDraft] = useState(googleMapsKey);
+
+  useEffect(() => {
+    setGmapsDraft(googleMapsKey);
+  }, [googleMapsKey]);
 
   useEffect(() => {
     drawSparkline(
@@ -275,14 +280,25 @@ export function SensorDebugDrawer({
         <label className="sheet-label" htmlFor="gmaps-key-input">
           Google Photorealistic 3D Key (Real 3D Mode)
         </label>
-        <input
-          id="gmaps-key-input"
-          type="password"
-          className="hud-input"
-          placeholder="Paste Maps Demo Key or Cloud API Key (AIza...)"
-          value={googleMapsKey}
-          onChange={(e) => onChangeGoogleMapsKey(e.target.value)}
-        />
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input
+            id="gmaps-key-input"
+            type="password"
+            className="hud-input"
+            style={{ flex: 1 }}
+            placeholder="Paste Maps Demo Key or Cloud API Key (AIza...)"
+            value={gmapsDraft}
+            onChange={(e) => setGmapsDraft(e.target.value)}
+          />
+          <button
+            type="button"
+            className="hud-btn primary"
+            style={{ padding: '6px 10px' }}
+            onClick={() => onChangeGoogleMapsKey(gmapsDraft.trim())}
+          >
+            Apply
+          </button>
+        </div>
         <div
           style={{
             fontSize: 10,
