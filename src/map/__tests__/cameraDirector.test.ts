@@ -6,6 +6,7 @@ import {
 } from '../cameraDirector';
 
 function makeBoxObstacle(
+  featureId: number,
   cx: number,
   cy: number,
   halfW: number,
@@ -17,6 +18,7 @@ function makeBoxObstacle(
   const minY = cy - halfH;
   const maxY = cy + halfH;
   return {
+    featureId,
     minX,
     maxX,
     minY,
@@ -34,12 +36,12 @@ function makeBoxObstacle(
   };
 }
 
-describe('BuildingAvoidingCameraDirector', () => {
+describe('BuildingAvoidingCameraDirector (Behind-Train Z-Axis + Selective Translucency)', () => {
   const originLng = 103.855;
   const originLat = 1.285;
   const [ox, oy] = lngLatToLocalXY(originLng, originLat);
 
-  it('tracks cleanly behind the train at low street altitude when corridor is open', () => {
+  it('trails smoothly behind the train at low street altitude when corridor is open', () => {
     const director = new BuildingAvoidingCameraDirector();
     director.evaluateObstacles(originLng, originLat, 0, 15, [], 'street');
     let out = director.step(originLng, originLat, 0, 15, 'street', 1 / 60);
@@ -47,19 +49,17 @@ describe('BuildingAvoidingCameraDirector', () => {
       out = director.step(originLng, originLat, 0, 15, 'street', 1 / 60);
     }
 
-    expect(Math.abs(out.sideOffsetDeg)).toBeLessThan(2);
-    expect(out.pitchDeg).toBeGreaterThan(77);
-    expect(out.trainUnderBuilding).toBe(false);
-    expect(out.avoidingBuilding).toBe(false);
+    expect(out.bearingDeg).toBeCloseTo(0, 1);
+    expect(out.pitchDeg).toBeGreaterThan(70);
+    expect(out.blockingBuildingIds).toEqual([]);
+    expect(out.xrayActive).toBe(false);
   });
 
-  it('smoothly orbits sideways away from a tall skyscraper blocking the sightline behind the train', () => {
+  it('turns ONLY blocking sightline buildings translucent and lifts strictly on Z-axis without swinging sideways', () => {
     const director = new BuildingAvoidingCameraDirector();
-    // Train heads North (bearing 0). Place a 180 m tower right behind the train AND another on the West/left side,
-    // leaving the East/right side open!
     const obstacles: BuildingObstacle[] = [
-      makeBoxObstacle(ox, oy - 85, 32, 32, 180), // Blocks dead-behind (0 deg)
-      makeBoxObstacle(ox - 55, oy - 70, 35, 45, 160), // Blocks left (-26..-42 deg)
+      makeBoxObstacle(101, ox, oy - 75, 22, 22, 160), // Directly between camera and train -> MUST turn translucent
+      makeBoxObstacle(202, ox + 120, oy - 40, 20, 20, 140), // Far off to the right -> MUST stay solid opaque
     ];
 
     for (let step = 0; step < 12; step++) {
@@ -70,28 +70,32 @@ describe('BuildingAvoidingCameraDirector', () => {
     }
 
     const out = director.step(originLng, originLat, 0, 14, 'street', 1 / 60);
-    expect(out.avoidingBuilding).toBe(true);
-    // Should smoothly swing to the clear side (negative bearing offset puts camera eye on the East/+X side!)
-    expect(Math.abs(out.sideOffsetDeg)).toBeGreaterThan(20);
+    // Bearing stays locked straight behind train (0 deg) — ZERO sideways camera jump!
+    expect(out.bearingDeg).toBeCloseTo(0, 1);
+    // Blocking tower 101 flagged for translucency; off-axis tower 202 stays opaque!
+    expect(out.blockingBuildingIds).toContain(101);
+    expect(out.blockingBuildingIds).not.toContain(202);
+    expect(out.xrayActive).toBe(true);
+    // Z-axis gently lifts altitude (pitch eases down from 72 deg)
+    expect(out.pitchDeg).toBeLessThan(69);
   });
 
-  it('detects when the train passes directly underneath a building and smoothly shifts to a side vantage', () => {
+  it('detects when the train is directly underneath a building and flags it translucent while lifting on Z-axis', () => {
     const director = new BuildingAvoidingCameraDirector();
-    // Large 95 m shopping mall / tower directly over the train!
-    const mall = makeBoxObstacle(ox, oy, 45, 45, 95);
+    const mall = makeBoxObstacle(555, ox, oy, 40, 40, 90);
 
-    for (let step = 0; step < 15; step++) {
-      director.evaluateObstacles(originLng, originLat, 0, 12, [mall], 'street');
+    for (let step = 0; step < 12; step++) {
+      director.evaluateObstacles(originLng, originLat, 45, 12, [mall], 'street');
       for (let f = 0; f < 15; f++) {
-        director.step(originLng, originLat, 0, 12, 'street', 1 / 60);
+        director.step(originLng, originLat, 45, 12, 'street', 1 / 60);
       }
     }
 
-    const out = director.step(originLng, originLat, 0, 12, 'street', 1 / 60);
+    const out = director.step(originLng, originLat, 45, 12, 'street', 1 / 60);
     expect(out.trainUnderBuilding).toBe(true);
-    expect(out.avoidingBuilding).toBe(true);
-    expect(Math.abs(out.sideOffsetDeg)).toBeGreaterThan(22);
-    // Should gently lift pitch slightly from 79.5 deg to peek cleanly around the tower
-    expect(out.pitchDeg).toBeLessThan(76);
+    expect(out.blockingBuildingIds).toContain(555);
+    // Still follows strictly behind 45 deg heading (no sideways jump!)
+    expect(out.bearingDeg).toBeCloseTo(45, 1);
+    expect(out.pitchDeg).toBeLessThan(68);
   });
 });

@@ -1,22 +1,15 @@
 #!/usr/bin/env node
 /**
- * Builds `src/data/mrt-network.json` with accurate Singapore underground MRT
- * station metadata and real curved tunnel track alignments.
- *
- * Strategy:
- * 1. Maintains canonical 2026 Singapore underground MRT station sequences:
- *    - DTL (Downtown Line — fully underground, DT1–DT35)
- *    - CCL (Circle Line — closed orbital loop incl. CCL6 Keppel/Cantonment/Prince Edward Rd)
- *    - NEL (North East Line — fully underground, NE1 HarbourFront – NE18 Punggol Coast)
- *    - TEL (Thomson-East Coast Line — fully underground, TE1 Woodlands North – TE29 Bayshore)
- *    - NSL (North-South Line underground core: NS17 Bishan – NS28 Marina South Pier)
- *    - EWL (East-West Line underground core: EW11 Lavender – EW17 Tiong Bahru)
- * 2. Attempts to fetch real curved OSM subway track ways from Overpass API and
- *    stitches them via Dijkstra shortest-path on the rail graph between each
- *    consecutive station pair.
- * 3. For any segment where OSM Overpass is unreachable or has a discontinuity,
- *    applies curated realistic curved tunnel waypoints + Catmull-Rom smoothing
- *    so every inter-station tunnel segment has accurate geometry & curvature.
+ * Builds `src/data/mrt-network.json` with EVERY operational Singapore MRT line
+ * (excluding LRT) as of 2026:
+ * - NSL: Full North-South Line (NS1 Jurong East -> NS28 Marina South Pier)
+ * - EWL: Full East-West Line (EW1 Pasir Ris -> EW33 Tuas Link)
+ * - CGL: Changi Airport Branch (EW4 Tanah Merah -> CG1 Expo -> CG2 Changi Airport)
+ * - NEL: Full North East Line (NE1 HarbourFront -> NE18 Punggol Coast)
+ * - CCL: Full Circle Line closed orbital loop (incl. 2026 CCL6 Keppel/Cantonment/Prince Edward Rd)
+ * - CCE: Circle Line Dhoby Ghaut Branch (CC1 Dhoby Ghaut -> CC4 Promenade)
+ * - DTL: Full Downtown Line (DT1 Bukit Panjang -> DT35 Expo)
+ * - TEL: Full Thomson-East Coast Line (TE1 Woodlands North -> TE29 Bayshore)
  */
 
 import fs from 'node:fs';
@@ -76,7 +69,7 @@ const LINES = [
   },
   {
     id: 'CCL',
-    name: 'Circle Line',
+    name: 'Circle Line (Orbital Loop)',
     shortName: 'CCL',
     color: '#fa9e0d',
     accentColor: '#fbbf24',
@@ -114,6 +107,22 @@ const LINES = [
       { code: 'CC32', name: 'Prince Edward Road', lng: 103.8469, lat: 1.2734, depthM: 26, interchanges: [] },
       { code: 'CC33', name: 'Marina Bay', lng: 103.8546, lat: 1.2764, depthM: 28, interchanges: ['NS27', 'TE20'] },
       { code: 'CC34', name: 'Bayfront', lng: 103.8591, lat: 1.2819, depthM: 26, interchanges: ['DT16'] }
+    ]
+  },
+  {
+    id: 'CCE',
+    name: 'Circle Line (Dhoby Ghaut Branch)',
+    shortName: 'CCE',
+    color: '#fa9e0d',
+    accentColor: '#fbbf24',
+    isLoop: false,
+    description: 'Underground civic spur from Dhoby Ghaut via Bras Basah & Esplanade to Promenade',
+    osmMatch: ['Circle Line', 'CCL'],
+    stations: [
+      { code: 'CC1', name: 'Dhoby Ghaut', lng: 103.8461, lat: 1.2989, depthM: 28, interchanges: ['NS24', 'NE6'] },
+      { code: 'CC2', name: 'Bras Basah', lng: 103.8506, lat: 1.2969, depthM: 35, interchanges: [] },
+      { code: 'CC3', name: 'Esplanade', lng: 103.8555, lat: 1.2934, depthM: 24, interchanges: [] },
+      { code: 'CC4', name: 'Promenade', lng: 103.8609, lat: 1.2932, depthM: 28, interchanges: ['DT15'] }
     ]
   },
   {
@@ -186,14 +195,29 @@ const LINES = [
   },
   {
     id: 'NSL',
-    name: 'North-South Line (Underground Core)',
+    name: 'North-South Line',
     shortName: 'NSL',
     color: '#d42e12',
     accentColor: '#fb7185',
     isLoop: false,
-    description: 'Central underground tunnel from Bishan via Orchard & Raffles Place to Marina South Pier',
+    description: 'Complete 27-station North-South Line from Jurong East via Woodlands & Orchard to Marina South Pier',
     osmMatch: ['North South Line', 'North-South Line', 'NSL'],
     stations: [
+      { code: 'NS1', name: 'Jurong East', lng: 103.7422, lat: 1.3332, depthM: 0, interchanges: ['EW24'] },
+      { code: 'NS2', name: 'Bukit Batok', lng: 103.7496, lat: 1.3490, depthM: 0, interchanges: [] },
+      { code: 'NS3', name: 'Bukit Gombak', lng: 103.7518, lat: 1.3587, depthM: 0, interchanges: [] },
+      { code: 'NS4', name: 'Choa Chu Kang', lng: 103.7443, lat: 1.3854, depthM: 0, interchanges: ['BP1'] },
+      { code: 'NS5', name: 'Yew Tee', lng: 103.7474, lat: 1.3975, depthM: 0, interchanges: [] },
+      { code: 'NS7', name: 'Kranji', lng: 103.7621, lat: 1.4251, depthM: 0, interchanges: [] },
+      { code: 'NS8', name: 'Marsiling', lng: 103.7741, lat: 1.4325, depthM: 0, interchanges: [] },
+      { code: 'NS9', name: 'Woodlands', lng: 103.7865, lat: 1.4370, depthM: 0, interchanges: ['TE2'] },
+      { code: 'NS10', name: 'Admiralty', lng: 103.8009, lat: 1.4406, depthM: 0, interchanges: [] },
+      { code: 'NS11', name: 'Sembawang', lng: 103.8201, lat: 1.4491, depthM: 0, interchanges: [] },
+      { code: 'NS12', name: 'Canberra', lng: 103.8297, lat: 1.4431, depthM: 0, interchanges: [] },
+      { code: 'NS13', name: 'Yishun', lng: 103.8350, lat: 1.4294, depthM: 0, interchanges: [] },
+      { code: 'NS14', name: 'Khatib', lng: 103.8330, lat: 1.4174, depthM: 0, interchanges: [] },
+      { code: 'NS15', name: 'Yio Chu Kang', lng: 103.8449, lat: 1.3818, depthM: 0, interchanges: [] },
+      { code: 'NS16', name: 'Ang Mo Kio', lng: 103.8496, lat: 1.3700, depthM: 0, interchanges: [] },
       { code: 'NS17', name: 'Bishan', lng: 103.8486, lat: 1.3508, depthM: 12, interchanges: ['CC15'] },
       { code: 'NS18', name: 'Braddell', lng: 103.8468, lat: 1.3405, depthM: 18, interchanges: [] },
       { code: 'NS19', name: 'Toa Payoh', lng: 103.8475, lat: 1.3326, depthM: 19, interchanges: [] },
@@ -210,32 +234,67 @@ const LINES = [
   },
   {
     id: 'EWL',
-    name: 'East-West Line (Underground Core)',
+    name: 'East-West Line',
     shortName: 'EWL',
     color: '#009645',
     accentColor: '#34d399',
     isLoop: false,
-    description: 'Central underground tunnel from Lavender through Bugis, City Hall & CBD to Tiong Bahru',
+    description: 'Complete 33-station East-West Line from Pasir Ris through CBD & Jurong East to Tuas Link',
     osmMatch: ['East West Line', 'East-West Line', 'EWL'],
     stations: [
+      { code: 'EW1', name: 'Pasir Ris', lng: 103.9493, lat: 1.3730, depthM: 0, interchanges: [] },
+      { code: 'EW2', name: 'Tampines', lng: 103.9453, lat: 1.3533, depthM: 0, interchanges: ['DT32'] },
+      { code: 'EW3', name: 'Simei', lng: 103.9534, lat: 1.3432, depthM: 0, interchanges: [] },
+      { code: 'EW4', name: 'Tanah Merah', lng: 103.9463, lat: 1.3272, depthM: 0, interchanges: ['CG'] },
+      { code: 'EW5', name: 'Bedok', lng: 103.9300, lat: 1.3240, depthM: 0, interchanges: [] },
+      { code: 'EW6', name: 'Kembangan', lng: 103.9129, lat: 1.3210, depthM: 0, interchanges: [] },
+      { code: 'EW7', name: 'Eunos', lng: 103.9033, lat: 1.3198, depthM: 0, interchanges: [] },
+      { code: 'EW8', name: 'Paya Lebar', lng: 103.8927, lat: 1.3181, depthM: 0, interchanges: ['CC9'] },
+      { code: 'EW9', name: 'Aljunied', lng: 103.8829, lat: 1.3164, depthM: 0, interchanges: [] },
+      { code: 'EW10', name: 'Kallang', lng: 103.8714, lat: 1.3115, depthM: 0, interchanges: [] },
       { code: 'EW11', name: 'Lavender', lng: 103.8630, lat: 1.3074, depthM: 19, interchanges: [] },
       { code: 'EW12', name: 'Bugis', lng: 103.8561, lat: 1.3008, depthM: 21, interchanges: ['DT14'] },
       { code: 'EW13', name: 'City Hall', lng: 103.8526, lat: 1.2932, depthM: 24, interchanges: ['NS25'] },
       { code: 'EW14', name: 'Raffles Place', lng: 103.8515, lat: 1.2839, depthM: 26, interchanges: ['NS26'] },
       { code: 'EW15', name: 'Tanjong Pagar', lng: 103.8458, lat: 1.2765, depthM: 23, interchanges: [] },
       { code: 'EW16', name: 'Outram Park', lng: 103.8395, lat: 1.2802, depthM: 24, interchanges: ['NE3', 'TE17'] },
-      { code: 'EW17', name: 'Tiong Bahru', lng: 103.8270, lat: 1.2862, depthM: 19, interchanges: [] }
+      { code: 'EW17', name: 'Tiong Bahru', lng: 103.8270, lat: 1.2862, depthM: 19, interchanges: [] },
+      { code: 'EW18', name: 'Redhill', lng: 103.8168, lat: 1.2896, depthM: 0, interchanges: [] },
+      { code: 'EW19', name: 'Queenstown', lng: 103.8060, lat: 1.2945, depthM: 0, interchanges: [] },
+      { code: 'EW20', name: 'Commonwealth', lng: 103.7983, lat: 1.3025, depthM: 0, interchanges: [] },
+      { code: 'EW21', name: 'Buona Vista', lng: 103.7902, lat: 1.3072, depthM: 0, interchanges: ['CC22'] },
+      { code: 'EW22', name: 'Dover', lng: 103.7786, lat: 1.3114, depthM: 0, interchanges: [] },
+      { code: 'EW23', name: 'Clementi', lng: 103.7652, lat: 1.3151, depthM: 0, interchanges: [] },
+      { code: 'EW24', name: 'Jurong East', lng: 103.7422, lat: 1.3332, depthM: 0, interchanges: ['NS1'] },
+      { code: 'EW25', name: 'Chinese Garden', lng: 103.7326, lat: 1.3424, depthM: 0, interchanges: [] },
+      { code: 'EW26', name: 'Lakeside', lng: 103.7209, lat: 1.3443, depthM: 0, interchanges: [] },
+      { code: 'EW27', name: 'Boon Lay', lng: 103.7061, lat: 1.3386, depthM: 0, interchanges: [] },
+      { code: 'EW28', name: 'Pioneer', lng: 103.6973, lat: 1.3376, depthM: 0, interchanges: [] },
+      { code: 'EW29', name: 'Joo Koon', lng: 103.6783, lat: 1.3277, depthM: 0, interchanges: [] },
+      { code: 'EW30', name: 'Gul Circle', lng: 103.6605, lat: 1.3195, depthM: 0, interchanges: [] },
+      { code: 'EW31', name: 'Tuas Crescent', lng: 103.6491, lat: 1.3210, depthM: 0, interchanges: [] },
+      { code: 'EW32', name: 'Tuas West Road', lng: 103.6396, lat: 1.3300, depthM: 0, interchanges: [] },
+      { code: 'EW33', name: 'Tuas Link', lng: 103.6369, lat: 1.3408, depthM: 0, interchanges: [] }
+    ]
+  },
+  {
+    id: 'CGL',
+    name: 'Changi Airport Branch (EWL)',
+    shortName: 'CGL',
+    color: '#009645',
+    accentColor: '#34d399',
+    isLoop: false,
+    description: 'Airport shuttle branch from Tanah Merah via Expo to Changi Airport',
+    osmMatch: ['Changi Airport', 'East West Line', 'EWL'],
+    stations: [
+      { code: 'EW4', name: 'Tanah Merah', lng: 103.9463, lat: 1.3272, depthM: 0, interchanges: ['EW4'] },
+      { code: 'CG1', name: 'Expo', lng: 103.9615, lat: 1.3354, depthM: 0, interchanges: ['DT35'] },
+      { code: 'CG2', name: 'Changi Airport', lng: 103.9886, lat: 1.3574, depthM: 18, interchanges: [] }
     ]
   }
 ];
 
-/**
- * Curated realistic mid-tunnel curve waypoints for key Singapore MRT tunnel
- * bends (used as fallback when OSM Overpass is unreachable or has gaps).
- * Key format: `${LINE_ID}:${FROM_CODE}-${TO_CODE}`
- */
 const CURATED_WAYPOINTS = {
-  // DTL dramatic Marina Bay / Singapore River bends
   'DTL:DT14-DT15': [[103.8588, 1.2983], [103.8608, 1.2960]],
   'DTL:DT15-DT16': [[103.8615, 1.2896], [103.8614, 1.2854]],
   'DTL:DT16-DT17': [[103.8566, 1.2802]],
@@ -247,8 +306,6 @@ const CURATED_WAYPOINTS = {
   'DTL:DT30-DT31': [[103.9367, 1.3396]],
   'DTL:DT31-DT32': [[103.9403, 1.3510]],
   'DTL:DT33-DT34': [[103.9602, 1.3536], [103.9621, 1.3480]],
-
-  // CCL iconic bends + CCL6 waterfront loop
   'CCL:CC4-CC5': [[103.8616, 1.2966]],
   'CCL:CC5-CC6': [[103.8678, 1.3025], [103.8718, 1.3029]],
   'CCL:CC8-CC9': [[103.8920, 1.3125]],
@@ -264,8 +321,7 @@ const CURATED_WAYPOINTS = {
   'CCL:CC32-CC33': [[103.8511, 1.2740]],
   'CCL:CC33-CC34': [[103.8576, 1.2782]],
   'CCL:CC34-CC4': [[103.8613, 1.2856], [103.8615, 1.2896]],
-
-  // TEL curving under Marina Reservoir, Singapore River & East Coast
+  'CCE:CC2-CC3': [[103.8528, 1.2952]],
   'TEL:TE3-TE4': [[103.8020, 1.4160], [103.8105, 1.4045]],
   'TEL:TE4-TE5': [[103.8275, 1.3910]],
   'TEL:TE9-TE11': [[103.8355, 1.3292], [103.8312, 1.3240]],
@@ -277,24 +333,26 @@ const CURATED_WAYPOINTS = {
   'TEL:TE22-TE23': [[103.8716, 1.2832], [103.8726, 1.2908]],
   'TEL:TE23-TE24': [[103.8794, 1.2974]],
   'TEL:TE27-TE28': [[103.9228, 1.3086]],
-
-  // NSL historic Orchard / Civic / Marina bends
+  'NSL:NS3-NS4': [[103.7502, 1.3725]],
+  'NSL:NS5-NS7': [[103.7525, 1.4125]],
+  'NSL:NS14-NS15': [[103.8388, 1.3992]],
   'NSL:NS21-NS22': [[103.8342, 1.3090]],
   'NSL:NS22-NS23': [[103.8354, 1.3019]],
   'NSL:NS24-NS25': [[103.8498, 1.2966]],
   'NSL:NS25-NS26': [[103.8529, 1.2886]],
   'NSL:NS26-NS27': [[103.8521, 1.2797]],
   'NSL:NS27-NS28': [[103.8588, 1.2731]],
-
-  // EWL city bends
+  'EWL:EW1-EW2': [[103.9475, 1.3635]],
+  'EWL:EW3-EW4': [[103.9518, 1.3335]],
   'EWL:EW11-EW12': [[103.8594, 1.3045]],
   'EWL:EW12-EW13': [[103.8542, 1.2972]],
   'EWL:EW13-EW14': [[103.8529, 1.2886]],
   'EWL:EW14-EW15': [[103.8496, 1.2796]],
   'EWL:EW15-EW16': [[103.8425, 1.2775]],
   'EWL:EW16-EW17': [[103.8336, 1.2836]],
-
-  // NEL bends
+  'EWL:EW23-EW24': [[103.7540, 1.3228]],
+  'EWL:EW30-EW31': [[103.6548, 1.3198]],
+  'CGL:CG1-CG2': [[103.9742, 1.3396], [103.9845, 1.3475]],
   'NEL:NE1-NE3': [[103.8295, 1.2712], [103.8352, 1.2768]],
   'NEL:NE5-NE6': [[103.8469, 1.2935]],
   'NEL:NE11-NE12': [[103.8720, 1.3446]],
@@ -312,10 +370,40 @@ function distMeters(a, b) {
   return Math.hypot(dx, dy);
 }
 
-/**
- * Smooth Catmull-Rom spline resampling at ~35 m spacing so every segment has
- * continuous tangent & curvature k(s) even without Overpass.
- */
+function maxTurnAngleDeg(coords) {
+  let maxAng = 0;
+  for (let i = 1; i < coords.length - 1; i++) {
+    const dx1 = (coords[i][0] - coords[i - 1][0]) * M_PER_DEG_LNG;
+    const dy1 = (coords[i][1] - coords[i - 1][1]) * M_PER_DEG_LAT;
+    const dx2 = (coords[i + 1][0] - coords[i][0]) * M_PER_DEG_LNG;
+    const dy2 = (coords[i + 1][1] - coords[i][1]) * M_PER_DEG_LAT;
+    if (Math.hypot(dx1, dy1) < 1 || Math.hypot(dx2, dy2) < 1) continue;
+    const b1 = Math.atan2(dx1, dy1);
+    const b2 = Math.atan2(dx2, dy2);
+    let d = b2 - b1;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    maxAng = Math.max(maxAng, (Math.abs(d) * 180) / Math.PI);
+  }
+  return maxAng;
+}
+
+function laplacianSmooth(coords, iterations = 3) {
+  let pts = coords.map((p) => [...p]);
+  for (let iter = 0; iter < iterations; iter++) {
+    const next = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      next.push([
+        0.25 * pts[i - 1][0] + 0.5 * pts[i][0] + 0.25 * pts[i + 1][0],
+        0.25 * pts[i - 1][1] + 0.5 * pts[i][1] + 0.25 * pts[i + 1][1]
+      ]);
+    }
+    next.push(pts[pts.length - 1]);
+    pts = next;
+  }
+  return pts;
+}
+
 function smoothPolyline(controlPts, stepMeters = 35) {
   if (controlPts.length < 2) return controlPts;
   const pts = [controlPts[0], ...controlPts, controlPts[controlPts.length - 1]];
@@ -351,17 +439,12 @@ function smoothPolyline(controlPts, stepMeters = 35) {
   return out;
 }
 
-/**
- * Build a snapped spatial graph from OSM subway ways and run Dijkstra between
- * consecutive station coordinates to extract genuine tunnel curves.
- */
 function buildOsmGraph(ways) {
   const nodes = [];
   const adj = [];
   const grid = new Map();
 
   function getOrCreateNode(lng, lat) {
-    // 12 m spatial merge bucket so parallel/junction OSM nodes connect cleanly
     const gx = Math.round((lng * M_PER_DEG_LNG) / 14);
     const gy = Math.round((lat * M_PER_DEG_LAT) / 14);
     const key = `${gx}:${gy}`;
@@ -380,18 +463,17 @@ function buildOsmGraph(ways) {
       const curr = getOrCreateNode(geom[i].lon, geom[i].lat);
       if (curr === prev) continue;
       const w = distMeters(nodes[prev], nodes[curr]);
-      if (w < 400) {
+      if (w < 450) {
         adj[prev].push([curr, w]);
         adj[curr].push([prev, w]);
       }
       prev = curr;
     }
   }
-
   return { nodes, adj };
 }
 
-function findNearestNode(graph, pt, maxRadiusM = 220) {
+function findNearestNode(graph, pt, maxRadiusM = 240) {
   let best = -1;
   let bestD = maxRadiusM;
   for (let i = 0; i < graph.nodes.length; i++) {
@@ -412,7 +494,6 @@ function dijkstraPath(graph, startId, endId, maxLengthM) {
   const visited = new Uint8Array(n);
   dist[startId] = 0;
 
-  // Simple min-heap
   const heap = [[0, startId]];
   const pop = () => {
     const top = heap[0];
@@ -471,7 +552,7 @@ function dijkstraPath(graph, startId, endId, maxLengthM) {
   return pathPts;
 }
 
-function simplifyByDistance(pts, minGapM = 30) {
+function simplifyByDistance(pts, minGapM = 45) {
   if (pts.length <= 2) return pts;
   const out = [pts[0]];
   let last = pts[0];
@@ -485,77 +566,23 @@ function simplifyByDistance(pts, minGapM = 30) {
   return out;
 }
 
-async function fetchRailRouterGeoJson() {
-  const urls = [
-    'https://raw.githubusercontent.com/cheeaun/railrouter-sg/master/data/v2/all.json',
-    'https://raw.githubusercontent.com/cheeaun/sgraildata/master/data/raw/sg-rail.geojson'
-  ];
-  for (const url of urls) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'MRTview-BuildScript/1.0' },
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (!res.ok) {
-        console.warn(`Rail GeoJSON HTTP ${res.status} (${url})`);
-        continue;
-      }
-      const data = await res.json();
-      const elements = [];
-      const pushCoords = (coords, name) => {
-        if (!Array.isArray(coords) || coords.length < 2) return;
-        const geometry = coords
-          .filter((c) => Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number')
-          .map(([lon, lat]) => ({ lon, lat }));
-        if (geometry.length >= 2) {
-          elements.push({ tags: { name: name || '' }, geometry });
-        }
-      };
-
-      const features = Array.isArray(data?.features) ? data.features : [];
-      for (const f of features) {
-        const name = f?.properties?.name || f?.properties?.line || f?.properties?.network || '';
-        const geom = f?.geometry;
-        if (!geom) continue;
-        if (geom.type === 'LineString') pushCoords(geom.coordinates, name);
-        else if (geom.type === 'MultiLineString') {
-          for (const line of geom.coordinates || []) pushCoords(line, name);
-        }
-      }
-
-      if (elements.length > 20) {
-        console.log(`Fetched ${elements.length} SG rail segments from ${url}`);
-        return elements;
-      }
-    } catch (err) {
-      console.warn(`Rail GeoJSON fetch failed (${url}): ${err.message}`);
-    }
-  }
-  return null;
-}
-
 async function fetchOsmSubwayWays() {
-  const railRouter = await fetchRailRouterGeoJson();
-  if (railRouter) return railRouter;
-
-  const query = `[out:json][timeout:25];way["railway"="subway"](1.25,103.73,1.46,104.00);out body geom;`;
+  // Fetch all Singapore MRT tracks (both underground tunnels and elevated viaducts, excluding LRT)
+  const query = `[out:json][timeout:25];way["railway"="subway"](1.24,103.62,1.46,104.01);out body geom;`;
   const endpoints = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.private.coffee/api/interpreter'
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
   ];
 
   for (const endpoint of endpoints) {
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20000);
+      const timer = setTimeout(() => ctrl.abort(), 22000);
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'MRTview-BuildScript/1.0'
+          'User-Agent': 'MRTview-BuildScript/2.0'
         },
         body: `data=${encodeURIComponent(query)}`,
         signal: ctrl.signal
@@ -567,7 +594,7 @@ async function fetchOsmSubwayWays() {
       }
       const json = await res.json();
       if (Array.isArray(json.elements) && json.elements.length > 50) {
-        console.log(`Fetched ${json.elements.length} OSM subway ways from ${endpoint}`);
+        console.log(`Fetched ${json.elements.length} OSM MRT ways from ${endpoint}`);
         return json.elements;
       }
     } catch (err) {
@@ -577,92 +604,22 @@ async function fetchOsmSubwayWays() {
   return null;
 }
 
-function maxTurnAngleDeg(coords) {
-  let maxAng = 0;
-  for (let i = 1; i < coords.length - 1; i++) {
-    const dx1 = (coords[i][0] - coords[i - 1][0]) * M_PER_DEG_LNG;
-    const dy1 = (coords[i][1] - coords[i - 1][1]) * M_PER_DEG_LAT;
-    const dx2 = (coords[i + 1][0] - coords[i][0]) * M_PER_DEG_LNG;
-    const dy2 = (coords[i + 1][1] - coords[i][1]) * M_PER_DEG_LAT;
-    if (Math.hypot(dx1, dy1) < 1 || Math.hypot(dx2, dy2) < 1) continue;
-    const b1 = Math.atan2(dx1, dy1);
-    const b2 = Math.atan2(dx2, dy2);
-    let d = b2 - b1;
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    maxAng = Math.max(maxAng, (Math.abs(d) * 180) / Math.PI);
-  }
-  return maxAng;
-}
-
-function laplacianSmooth(coords, iterations = 3) {
-  let pts = coords.map((p) => [...p]);
-  for (let iter = 0; iter < iterations; iter++) {
-    const next = [pts[0]];
-    for (let i = 1; i < pts.length - 1; i++) {
-      next.push([
-        0.25 * pts[i - 1][0] + 0.5 * pts[i][0] + 0.25 * pts[i + 1][0],
-        0.25 * pts[i - 1][1] + 0.5 * pts[i][1] + 0.25 * pts[i + 1][1]
-      ]);
-    }
-    next.push(pts[pts.length - 1]);
-    pts = next;
-  }
-  return pts;
-}
-
 async function main() {
-  const cleanExisting = process.argv.includes('--clean-existing');
-  if (cleanExisting && fs.existsSync(OUT_PATH)) {
-    const existing = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
-    let keptOsm = 0;
-    let cleanedFallback = 0;
-
-    for (const line of existing.lines) {
-      const stationByCode = new Map(line.stations.map((s) => [s.code, s]));
-      for (const seg of line.segments) {
-        const startPt = [
-          stationByCode.get(seg.fromCode).lng,
-          stationByCode.get(seg.fromCode).lat
-        ];
-        const endPt = [
-          stationByCode.get(seg.toCode).lng,
-          stationByCode.get(seg.toCode).lat
-        ];
-
-        const rawMaxTurn = maxTurnAngleDeg(seg.coordinates);
-        if (seg.source === 'osm-overpass' && rawMaxTurn <= 60) {
-          const smoothed = laplacianSmooth(seg.coordinates, 3);
-          seg.coordinates = smoothed.map(([lng, lat]) => [
-            Number(lng.toFixed(6)),
-            Number(lat.toFixed(6))
-          ]);
-          keptOsm++;
-        } else {
-          const mids = CURATED_WAYPOINTS[seg.id] || [];
-          const fresh = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 35), 2);
-          seg.coordinates = fresh.map(([lng, lat]) => [
-            Number(lng.toFixed(6)),
-            Number(lat.toFixed(6))
-          ]);
-          seg.source = 'curated-spline';
-          cleanedFallback++;
+  // Preserve already-verified smooth OSM geometries from existing file when running offline/merge
+  const existingSegMap = new Map();
+  if (fs.existsSync(OUT_PATH)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
+      for (const l of prev.lines || []) {
+        for (const s of l.segments || []) {
+          if (s.source === 'osm-overpass' && maxTurnAngleDeg(s.coordinates) <= 45) {
+            existingSegMap.set(s.id, s.coordinates);
+          }
         }
-
-        let lengthM = 0;
-        for (let k = 1; k < seg.coordinates.length; k++) {
-          lengthM += distMeters(seg.coordinates[k - 1], seg.coordinates[k]);
-        }
-        seg.lengthM = Math.round(lengthM);
       }
+    } catch {
+      // Ignore parse error
     }
-
-    existing.generatedAt = new Date().toISOString();
-    fs.writeFileSync(OUT_PATH, JSON.stringify(existing, null, 2));
-    console.log(
-      `Cleaned ${OUT_PATH}: ${keptOsm} smooth OSM segments preserved, ${cleanedFallback} curated spline segments.`
-    );
-    return;
   }
 
   const useOfflineOnly = process.argv.includes('--offline');
@@ -671,13 +628,13 @@ async function main() {
     osmElements = await fetchOsmSubwayWays();
   }
 
-  let osmHits = 0;
-  let fallbackHits = 0;
-
-  // Build global subway graph plus per-line filtered graphs
   const globalGraph = osmElements
     ? buildOsmGraph(osmElements.map((e) => e.geometry).filter(Boolean))
     : null;
+
+  let osmHits = 0;
+  let preservedHits = 0;
+  let fallbackHits = 0;
 
   const builtLines = LINES.map((line) => {
     const lineGraph = osmElements
@@ -698,15 +655,15 @@ async function main() {
     for (let i = 0; i < segCount; i++) {
       const from = line.stations[i];
       const to = line.stations[(i + 1) % line.stations.length];
+      const segId = `${line.id}:${from.code}-${to.code}`;
       const startPt = [from.lng, from.lat];
       const endPt = [to.lng, to.lat];
       const straightDist = distMeters(startPt, endPt);
-      const maxAllow = Math.max(straightDist * 1.65, straightDist + 450);
+      const maxAllow = Math.max(straightDist * 1.55, straightDist + 450);
 
       let coords = null;
       let source = 'curated-spline';
 
-      // Try line-specific OSM graph first, then global subway graph
       for (const graph of [lineGraph, globalGraph]) {
         if (!graph || graph.nodes.length < 10) continue;
         const sId = findNearestNode(graph, startPt, 240);
@@ -715,8 +672,7 @@ async function main() {
         if (found && found.length >= 2) {
           const snapped = [startPt, ...found.slice(1, -1), endPt];
           const candidate = smoothPolyline(simplifyByDistance(snapped, 45), 35);
-          // Reject OSM twin-track crossover U-turns (> 60 deg turn in 35 m)
-          if (maxTurnAngleDeg(candidate) <= 60) {
+          if (maxTurnAngleDeg(candidate) <= 45) {
             coords = laplacianSmooth(candidate, 3);
             source = 'osm-overpass';
             osmHits++;
@@ -725,25 +681,29 @@ async function main() {
         }
       }
 
+      if (!coords && existingSegMap.has(segId)) {
+        coords = existingSegMap.get(segId);
+        source = 'osm-overpass';
+        preservedHits++;
+      }
+
       if (!coords) {
-        const key = `${line.id}:${from.code}-${to.code}`;
-        const mids = CURATED_WAYPOINTS[key] || [];
+        const mids = CURATED_WAYPOINTS[segId] || [];
         coords = laplacianSmooth(smoothPolyline([startPt, ...mids, endPt], 35), 2);
         fallbackHits++;
       }
 
-      // Compute exact arc length
       let lengthM = 0;
       for (let k = 1; k < coords.length; k++) {
         lengthM += distMeters(coords[k - 1], coords[k]);
       }
 
       segments.push({
-        id: `${line.id}:${from.code}-${to.code}`,
+        id: segId,
         fromCode: from.code,
         toCode: to.code,
         lengthM: Math.round(lengthM),
-        underground: true,
+        underground: from.depthM > 0 || to.depthM > 0,
         source,
         coordinates: coords.map(([lng, lat]) => [
           Number(lng.toFixed(6)),
@@ -766,16 +726,17 @@ async function main() {
   });
 
   const payload = {
-    version: '2026.1',
+    version: '2026.2',
     generatedAt: new Date().toISOString(),
-    attribution: 'Track geometry © OpenStreetMap contributors; station metadata curated for Singapore MRT 2026 network',
+    attribution:
+      'Track geometry © OpenStreetMap contributors; complete 2026 Singapore MRT network (excluding LRT)',
     lines: builtLines
   };
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(payload, null, 2));
   console.log(
-    `Wrote ${OUT_PATH} (${builtLines.length} lines, ${osmHits} OSM-matched segments, ${fallbackHits} curated spline segments).`
+    `Wrote ${OUT_PATH} (${builtLines.length} lines, ${osmHits} new OSM + ${preservedHits} preserved OSM + ${fallbackHits} curated spline segments).`
   );
 }
 

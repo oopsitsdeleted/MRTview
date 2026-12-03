@@ -1,39 +1,51 @@
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useRef } from 'react';
-import { buildTrainRenderGeoJSON } from '../track/spline';
-import type { ActiveRoute, MrtNetworkData, TrackPose } from '../track/types';
+import { useEffect, useRef, type MutableRefObject } from 'react';
+import {
+  buildTrainRenderGeoJSON,
+  sampleRoutePose,
+  sampleSmoothChordBearingDeg,
+} from '../track/spline';
+import type { ActiveRoute, MrtNetworkData } from '../track/types';
 import {
   BuildingAvoidingCameraDirector,
   extractObstaclesFromFeatures,
 } from './cameraDirector';
 import {
   buildSingapore3DStyle,
+  buildSolidBuildingFilter,
+  buildXrayBuildingFilter,
   buildZoneBuildingPatterns,
   type MapProvider,
   type VisualTheme,
 } from './styles';
-import type { SgZoneType } from './zoning';
 import {
   getSgTextureImageData,
   registerSgTextures,
   SG_TEXTURE_IDS,
   type SgTextureId,
 } from './textures';
+import type { SgZoneType } from './zoning';
 
 export type CameraMode = 'street' | 'chase' | 'isometric' | 'free';
 
+export interface LiveMotionState {
+  segmentIndex: number;
+  s: number;
+  velocityMps: number;
+}
+
 export interface CameraDirectorStatus {
-  sideOffsetDeg: number;
+  blockingCount: number;
   trainUnderBuilding: boolean;
-  avoidingBuilding: boolean;
+  xrayActive: boolean;
 }
 
 interface MRTMapViewProps {
   network: MrtNetworkData;
   route: ActiveRoute;
-  pose: TrackPose;
-  speedMps: number;
+  /** Mutable 60 Hz motion ref driven directly by physics loop (eliminates 20 Hz React judder!) */
+  liveMotionRef: MutableRefObject<LiveMotionState>;
   theme: VisualTheme;
   mapProvider: MapProvider;
   zoneType: SgZoneType;
@@ -57,6 +69,7 @@ function buildNetworkLinesGeoJSON(
           color: line.color,
           accentColor: line.accentColor,
           active: line.id === activeLineId,
+          underground: seg.underground,
         },
         geometry: {
           type: 'LineString',
@@ -106,16 +119,16 @@ function buildRouteStationsGeoJSON(
 }
 
 /**
- * 60 FPS WebGL 2 MapLibre GL 3D Underground MRT Viewer with:
- * - Smart building-avoiding cinematic camera director
- * - Textured Singapore skyline (CBD, HDB, condos, shophouses) + rooftop caps
- * - Sculpted, line-authentic Singapore MRT rolling stock with textured windows
+ * 60 FPS WebGL 2 MapLibre GL 3D Underground & Elevated MRT Viewer with:
+ * - Zero-judder 60 Hz ref-driven train & camera tracking
+ * - Behind-train chase with Z-axis-only (up/down) altitude adaptation
+ * - Selective translucency strictly for buildings blocking the camera sightline
+ * - 100% solid opaque non-overlapping Singapore skyline walls + rooftop caps (zero Z-fighting)
  */
 export function MRTMapView({
   network,
   route,
-  pose,
-  speedMps,
+  liveMotionRef,
   theme,
   mapProvider,
   zoneType,
@@ -127,6 +140,7 @@ export function MRTMapView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
+  const lastBlockingKeyRef = useRef('');
   const directorRef = useRef<BuildingAvoidingCameraDirector>(
     new BuildingAvoidingCameraDirector()
   );
@@ -134,10 +148,9 @@ export function MRTMapView({
   const latestRef = useRef({
     network,
     route,
-    pose,
-    speedMps,
     theme,
     mapProvider,
+    zoneType,
     cameraMode,
     onUserDragFree,
     onCameraStatusChange,
@@ -145,35 +158,34 @@ export function MRTMapView({
   latestRef.current = {
     network,
     route,
-    pose,
-    speedMps,
     theme,
     mapProvider,
+    zoneType,
     cameraMode,
     onUserDragFree,
     onCameraStatusChange,
   };
 
-  /** Attach all custom MRT underground tunnel, station, and sculpted 3D rolling-stock layers */
+  /** Attach all custom MRT rail, station, and sculpted 3D rolling-stock layers */
   const attachOverlayLayers = (map: maplibregl.Map) => {
     registerSgTextures(map);
+    lastBlockingKeyRef.current = '';
 
     const {
       network: net,
       route: activeRoute,
-      pose: currentPose,
-      speedMps: currentSpeed,
       theme: currentTheme,
       mapProvider: currentProvider,
     } = latestRef.current;
 
+    const motion = liveMotionRef.current;
     const isNight = currentTheme === 'cyber-night';
     const isSat = currentProvider === 'satellite-3d';
     const trainGeo = buildTrainRenderGeoJSON(
       activeRoute,
-      currentPose.segmentIndex,
-      currentPose.s,
-      currentSpeed
+      motion.segmentIndex,
+      motion.s,
+      motion.velocityMps
     );
 
     const addOrUpdateSource = (
@@ -199,7 +211,6 @@ export function MRTMapView({
     addOrUpdateSource('mrt-train-windows', trainGeo.carriageWindows);
     addOrUpdateSource('mrt-train-beacon', trainGeo.beacon);
 
-    // Insert underground tunnel lines UNDER 3D buildings so skyscrapers rise above the rails
     const buildingsLayerId = map.getLayer('sg-3d-buildings')
       ? 'sg-3d-buildings'
       : undefined;
@@ -233,9 +244,9 @@ export function MRTMapView({
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': activeRoute.line.accentColor,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 12, 17, 32],
-            'line-blur': 12,
-            'line-opacity': isNight ? 0.55 : 0.48,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 12, 17, 28],
+            'line-blur': 10,
+            'line-opacity': isNight ? 0.55 : 0.45,
           },
         },
         buildingsLayerId
@@ -252,7 +263,7 @@ export function MRTMapView({
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': activeRoute.line.color,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 4, 17, 10],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 4, 17, 9],
             'line-opacity': 0.92,
           },
         },
@@ -270,7 +281,7 @@ export function MRTMapView({
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': '#ffffff',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.5, 17, 7],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.5, 17, 6.5],
             'line-dasharray': [1.4, 1.4],
             'line-opacity': 0.95,
           },
@@ -289,7 +300,7 @@ export function MRTMapView({
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': activeRoute.line.accentColor,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 5, 17, 11],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 5, 17, 10],
             'line-opacity': 0.98,
           },
         },
@@ -305,42 +316,71 @@ export function MRTMapView({
           source: 'mrt-headlight',
           paint: {
             'fill-color': isNight ? '#38bdf8' : '#fef08a',
-            'fill-opacity': isNight ? 0.36 : 0.32,
+            'fill-opacity': isNight ? 0.34 : 0.3,
           },
         },
         buildingsLayerId
       );
     }
 
-    // 1. Textured MRT cabin window & sliding-door side band (rendered just below roof cap!)
-    if (!map.getLayer('mrt-train-windows-3d')) {
+    // Subtle X-ray surface route guide rendered cleanly even across translucent buildings
+    if (!map.getLayer('mrt-route-xray-guide')) {
       map.addLayer({
-        id: 'mrt-train-windows-3d',
-        type: 'fill-extrusion',
-        source: 'mrt-train-windows',
+        id: 'mrt-route-xray-guide',
+        type: 'line',
+        source: 'mrt-active-segment',
+        filter: ['==', ['get', 'part'], 'upcoming'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'fill-extrusion-pattern': ['get', 'textureId'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
-          'fill-extrusion-opacity': 0.98,
+          'line-color': activeRoute.line.accentColor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 17, 4],
+          'line-dasharray': [1.5, 2],
+          'line-opacity': 0.65,
         },
       });
     }
 
-    // 2. Sculpted MRT train body (chassis, authentic livery stripes, metallic roof, twin HVAC pods,
-    //    inter-car gangways, black cab windshields, LED headlights & red taillights)
-    if (!map.getLayer('mrt-train-3d')) {
-      map.addLayer({
-        id: 'mrt-train-3d',
-        type: 'fill-extrusion',
-        source: 'mrt-train-carriages',
-        paint: {
-          'fill-extrusion-color': ['get', 'color'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
-          'fill-extrusion-opacity': 0.98,
+    // Draw opaque 3D MRT train BEFORE the translucent `sg-3d-buildings-xray` layer
+    // (standard WebGL opaque-before-transparent order!) so alpha-blended ghosted
+    // skyscrapers reveal 78% of the crisp 3D train right through their walls!
+    const xrayLayerId = map.getLayer('sg-3d-buildings-xray')
+      ? 'sg-3d-buildings-xray'
+      : undefined;
+
+    // 1. Textured MRT cabin window & sliding-door side band (strictly non-overlapping!)
+    if (!map.getLayer('mrt-train-windows-3d')) {
+      map.addLayer(
+        {
+          id: 'mrt-train-windows-3d',
+          type: 'fill-extrusion',
+          source: 'mrt-train-windows',
+          paint: {
+            'fill-extrusion-pattern': ['get', 'textureId'],
+            'fill-extrusion-base': ['get', 'base'],
+            'fill-extrusion-height': ['get', 'height'],
+            'fill-extrusion-opacity': 1.0,
+          },
         },
-      });
+        xrayLayerId
+      );
+    }
+
+    // 2. Sculpted MRT train body (100% opaque -> zero Z-fighting, rendered before X-ray glass!)
+    if (!map.getLayer('mrt-train-3d')) {
+      map.addLayer(
+        {
+          id: 'mrt-train-3d',
+          type: 'fill-extrusion',
+          source: 'mrt-train-carriages',
+          paint: {
+            'fill-extrusion-color': ['get', 'color'],
+            'fill-extrusion-base': ['get', 'base'],
+            'fill-extrusion-height': ['get', 'height'],
+            'fill-extrusion-opacity': 1.0,
+          },
+        },
+        xrayLayerId
+      );
     }
 
     // Slender translucent X-ray surface locator spire
@@ -354,7 +394,7 @@ export function MRTMapView({
           'fill-extrusion-color': activeRoute.line.accentColor,
           'fill-extrusion-base': ['get', 'base'],
           'fill-extrusion-height': ['get', 'height'],
-          'fill-extrusion-opacity': isNight ? 0.32 : 0.24,
+          'fill-extrusion-opacity': isNight ? 0.3 : 0.22,
         },
       });
     }
@@ -366,7 +406,7 @@ export function MRTMapView({
         source: 'mrt-train-beacon',
         filter: ['==', ['get', 'role'], 'halo'],
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 10, 17, 24],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 10, 17, 22],
           'circle-color': activeRoute.line.accentColor,
           'circle-opacity': isNight ? 0.24 : 0.18,
           'circle-stroke-width': 2.2,
@@ -377,7 +417,7 @@ export function MRTMapView({
       });
     }
 
-    // Underground MRT Station Beacons & Labels
+    // Station Beacons & Labels
     if (!map.getLayer('mrt-station-halos')) {
       map.addLayer({
         id: 'mrt-station-halos',
@@ -437,16 +477,21 @@ export function MRTMapView({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    const initialPose = sampleRoutePose(
+      route,
+      liveMotionRef.current.segmentIndex,
+      liveMotionRef.current.s
+    );
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: buildSingapore3DStyle(theme, mapProvider, zoneType),
-      center: [pose.lng, pose.lat],
-      zoom: 17.7,
-      pitch: 79,
-      bearing: pose.bearingDeg,
-      maxPitch: 85,
+      center: [initialPose.lng, initialPose.lat],
+      zoom: 17.2,
+      pitch: 72,
+      bearing: initialPose.bearingDeg,
+      maxPitch: 82,
       minZoom: 11,
-      maxZoom: 19.2,
+      maxZoom: 19,
       canvasContextAttributes: { antialias: true },
       attributionControl: false,
     });
@@ -460,7 +505,6 @@ export function MRTMapView({
       'bottom-left'
     );
 
-    // Lazily supply procedural Singapore textures whenever MapLibre requests them
     map.on('styleimagemissing', (e) => {
       if ((SG_TEXTURE_IDS as readonly string[]).includes(e.id)) {
         map.addImage(e.id, getSgTextureImageData(e.id as SgTextureId), {
@@ -474,7 +518,6 @@ export function MRTMapView({
       attachOverlayLayers(map);
     });
 
-    // Switch seamlessly to Free Camera if the user manually pans or rotates the 3D scene
     const handleManualInteract = (e: { originalEvent?: Event }) => {
       if (e.originalEvent && latestRef.current.cameraMode !== 'free') {
         latestRef.current.onUserDragFree();
@@ -508,7 +551,7 @@ export function MRTMapView({
     });
   }, [theme, mapProvider, zoneType]);
 
-  // Live zero-flicker district-zone building texture swap when crossing Singapore zones!
+  // Live zero-flicker district-zone building texture swap when crossing Singapore zones
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current || mapProvider !== 'satellite-3d') return;
@@ -532,31 +575,17 @@ export function MRTMapView({
     }
   }, [zoneType, theme, mapProvider]);
 
-  // Snap camera immediately when user clicks Jump to Station / Next Stn
-  useEffect(() => {
-    if (jumpNonce > 0) {
-      directorRef.current.reset();
-    }
-  }, [jumpNonce]);
-
   // Refresh network & station overlay colors/markers when active route changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
 
-    const netSrc = map.getSource('mrt-network') as
-      | maplibregl.GeoJSONSource
-      | undefined;
-    if (netSrc) {
-      netSrc.setData(buildNetworkLinesGeoJSON(network, route.line.id));
-    }
-
-    const stSrc = map.getSource('mrt-stations') as
-      | maplibregl.GeoJSONSource
-      | undefined;
-    if (stSrc) {
-      stSrc.setData(buildRouteStationsGeoJSON(route));
-    }
+    (
+      map.getSource('mrt-network') as maplibregl.GeoJSONSource | undefined
+    )?.setData(buildNetworkLinesGeoJSON(network, route.line.id));
+    (
+      map.getSource('mrt-stations') as maplibregl.GeoJSONSource | undefined
+    )?.setData(buildRouteStationsGeoJSON(route));
 
     if (map.getLayer('mrt-active-line-glow')) {
       map.setPaintProperty('mrt-active-line-glow', 'line-color', route.line.accentColor);
@@ -566,6 +595,9 @@ export function MRTMapView({
     }
     if (map.getLayer('mrt-segment-traversed')) {
       map.setPaintProperty('mrt-segment-traversed', 'line-color', route.line.accentColor);
+    }
+    if (map.getLayer('mrt-route-xray-guide')) {
+      map.setPaintProperty('mrt-route-xray-guide', 'line-color', route.line.accentColor);
     }
     if (map.getLayer('mrt-train-spire')) {
       map.setPaintProperty('mrt-train-spire', 'fill-extrusion-color', route.line.accentColor);
@@ -582,14 +614,74 @@ export function MRTMapView({
     }
 
     directorRef.current.reset();
+    lastBlockingKeyRef.current = '';
   }, [network, route]);
 
-  // Smooth 60 FPS sculpted train update + smart building-avoiding cinematic camera director
+  // Snap camera cleanly when user jumps to a new station
+  useEffect(() => {
+    if (jumpNonce > 0) {
+      directorRef.current.reset();
+      lastBlockingKeyRef.current = '';
+    }
+  }, [jumpNonce]);
+
+  // True 60 FPS continuous train geometry + behind-train Z-axis camera + selective sightline translucency
   useEffect(() => {
     let rafId = 0;
     let lastFrameMs = performance.now();
     let lastObstacleScanMs = 0;
     let lastStatusEmitMs = 0;
+
+    let lastXrayFallback = false;
+
+    const applyBlockingFilter = (
+      map: maplibregl.Map,
+      ids: (string | number)[],
+      xrayActive: boolean
+    ) => {
+      const key = ids.map(String).sort().join(',');
+      if (key !== lastBlockingKeyRef.current) {
+        lastBlockingKeyRef.current = key;
+
+        const solidFilter = buildSolidBuildingFilter(ids);
+        const xrayFilter = buildXrayBuildingFilter(ids);
+
+        if (map.getLayer('sg-3d-buildings')) {
+          map.setFilter('sg-3d-buildings', solidFilter);
+        }
+        if (map.getLayer('sg-3d-rooftops')) {
+          map.setFilter('sg-3d-rooftops', solidFilter);
+        }
+        if (map.getLayer('sg-3d-buildings-xray')) {
+          map.setFilter('sg-3d-buildings-xray', xrayFilter);
+        }
+      }
+
+      // If vector tile buildings lack native feature IDs (common in OpenFreeMap planet tiles),
+      // smoothly fade solid buildings to translucent glass whenever the sightline is blocked,
+      // and restore crisp 100% solid opacity immediately when back on an open street!
+      const useFallbackFade = xrayActive && ids.length === 0;
+      if (useFallbackFade !== lastXrayFallback) {
+        lastXrayFallback = useFallbackFade;
+        const isSat = latestRef.current.mapProvider === 'satellite-3d';
+        const isNight = latestRef.current.theme === 'cyber-night';
+        const baseWallOpacity = isSat ? 1.0 : isNight ? 0.78 : 0.88;
+        if (map.getLayer('sg-3d-buildings')) {
+          map.setPaintProperty(
+            'sg-3d-buildings',
+            'fill-extrusion-opacity',
+            useFallbackFade ? 0.34 : baseWallOpacity
+          );
+        }
+        if (map.getLayer('sg-3d-rooftops')) {
+          map.setPaintProperty(
+            'sg-3d-rooftops',
+            'fill-extrusion-opacity',
+            useFallbackFade ? 0.14 : 1.0
+          );
+        }
+      }
+    };
 
     const tick = (nowMs: number) => {
       const dt = Math.min(0.05, Math.max(0.004, (nowMs - lastFrameMs) / 1000));
@@ -599,16 +691,28 @@ export function MRTMapView({
       if (map && styleReadyRef.current) {
         const {
           route: activeRoute,
-          pose: currentPose,
-          speedMps: v,
           cameraMode: mode,
           onCameraStatusChange: emitStatus,
         } = latestRef.current;
 
+        // Read true 60 Hz continuous motion directly (zero 20 Hz React stepping!)
+        const motion = liveMotionRef.current;
+        const currentPose = sampleRoutePose(
+          activeRoute,
+          motion.segmentIndex,
+          motion.s
+        );
+        const smoothHeadingDeg = sampleSmoothChordBearingDeg(
+          activeRoute,
+          motion.segmentIndex,
+          motion.s
+        );
+        const v = motion.velocityMps;
+
         const trainGeo = buildTrainRenderGeoJSON(
           activeRoute,
-          currentPose.segmentIndex,
-          currentPose.s,
+          motion.segmentIndex,
+          motion.s,
           v
         );
 
@@ -639,10 +743,9 @@ export function MRTMapView({
         if (mode !== 'free') {
           const director = directorRef.current;
 
-          // Scan loaded 3D building footprints around the train at ~4.5 Hz
           if (
             (mode === 'street' || mode === 'chase') &&
-            nowMs - lastObstacleScanMs >= 220
+            nowMs - lastObstacleScanMs >= 200
           ) {
             lastObstacleScanMs = nowMs;
             try {
@@ -653,29 +756,32 @@ export function MRTMapView({
                 rawFeatures,
                 currentPose.lng,
                 currentPose.lat,
-                280
+                240
               );
               director.evaluateObstacles(
                 currentPose.lng,
                 currentPose.lat,
-                currentPose.bearingDeg,
+                smoothHeadingDeg,
                 v,
                 obstacles,
                 mode
               );
             } catch {
-              // Vector tiles may still be streaming on initial load
+              // Vector tiles may still be loading
             }
           }
 
           const cam = director.step(
             currentPose.lng,
             currentPose.lat,
-            currentPose.bearingDeg,
+            smoothHeadingDeg,
             v,
             mode,
             dt
           );
+
+          // Turn buildings blocking the camera sightline translucent (per-ID or smooth GPU fade)
+          applyBlockingFilter(map, cam.blockingBuildingIds, cam.xrayActive);
 
           map.jumpTo({
             center: [cam.targetLng, cam.targetLat],
@@ -687,11 +793,14 @@ export function MRTMapView({
           if (emitStatus && nowMs - lastStatusEmitMs >= 200) {
             lastStatusEmitMs = nowMs;
             emitStatus({
-              sideOffsetDeg: cam.sideOffsetDeg,
+              blockingCount: cam.blockingBuildingIds.length,
               trainUnderBuilding: cam.trainUnderBuilding,
-              avoidingBuilding: cam.avoidingBuilding,
+              xrayActive: cam.xrayActive,
             });
           }
+        } else {
+          // In Free Camera mode, restore all buildings to crisp solid 100% opacity
+          applyBlockingFilter(map, [], false);
         }
       }
 
@@ -700,9 +809,8 @@ export function MRTMapView({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [liveMotionRef]);
 
-  // Re-sync camera smoothly when switching back from Free mode
   useEffect(() => {
     if (cameraMode !== 'free' && mapRef.current) {
       const center = mapRef.current.getCenter();
@@ -720,7 +828,7 @@ export function MRTMapView({
     <div
       ref={containerRef}
       className="mrt-map-canvas"
-      aria-label="3D Singapore Underground MRT Map"
+      aria-label="3D Singapore MRT Map"
     />
   );
 }

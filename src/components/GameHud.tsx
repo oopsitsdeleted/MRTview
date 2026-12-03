@@ -21,7 +21,7 @@ import {
   Vibrate,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CameraDirectorStatus, CameraMode } from '../map/MRTMapView';
 import type { MapProvider, VisualTheme } from '../map/styles';
 import { resolveSingaporeZone, type SgDistrictZone } from '../map/zoning';
@@ -31,12 +31,13 @@ import type {
 } from '../sensors/types';
 import type { OverheadLandmarkResult } from '../services/onemap';
 import { getRollingStockForLine } from '../track/spline';
-import type { ActiveRoute, TrackPose } from '../track/types';
+import type { ActiveRoute, MrtNetworkData, TrackPose } from '../track/types';
 
 export type TrackingMode = 'simulator' | 'live';
 
 interface GameHudProps {
   mode: TrackingMode;
+  network: MrtNetworkData;
   route: ActiveRoute;
   pose: TrackPose;
   snapshot: FusionSnapshot;
@@ -59,7 +60,7 @@ interface GameHudProps {
   onSimCycleSpeed: () => void;
   onSimShakeTest: () => void;
   onSimSkipStation: () => void;
-  onJumpToSegment: (segmentIndex: number) => void;
+  onJumpToAnyStation: (lineId: string, stationCode: string) => void;
   onLiveStartSensors: () => void;
   onLiveDepart: () => void;
   onLiveSnapStation: () => void;
@@ -74,6 +75,7 @@ function formatDistance(m: number): string {
 
 export function GameHud({
   mode,
+  network,
   route,
   pose,
   snapshot,
@@ -96,7 +98,7 @@ export function GameHud({
   onSimCycleSpeed,
   onSimShakeTest,
   onSimSkipStation,
-  onJumpToSegment,
+  onJumpToAnyStation,
   onLiveStartSensors,
   onLiveDepart,
   onLiveSnapStation,
@@ -104,6 +106,55 @@ export function GameHud({
   onLiveRecalibrateAxis,
 }: GameHudProps) {
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpLineFilter, setJumpLineFilter] = useState<string>('ALL');
+  const [jumpQuery, setJumpQuery] = useState('');
+
+  const allJumpStations = useMemo(() => {
+    const q = jumpQuery.trim().toLowerCase();
+    const list: Array<{
+      lineId: string;
+      lineColor: string;
+      code: string;
+      name: string;
+      zoneLabel: string;
+      zoneColor: string;
+    }> = [];
+
+    for (const line of network.lines) {
+      if (jumpLineFilter !== 'ALL' && line.id !== jumpLineFilter) continue;
+      for (const st of line.stations) {
+        if (
+          q &&
+          !st.name.toLowerCase().includes(q) &&
+          !st.code.toLowerCase().includes(q) &&
+          !line.shortName.toLowerCase().includes(q)
+        ) {
+          continue;
+        }
+        const z = resolveSingaporeZone(st.lng, st.lat);
+        list.push({
+          lineId: line.id,
+          lineColor: line.color,
+          code: st.code,
+          name: st.name,
+          zoneLabel:
+            z.zoneType === 'cbd-financial'
+              ? 'CBD'
+              : z.zoneType === 'hdb-heartland'
+              ? 'HDB'
+              : z.zoneType === 'heritage-conservation'
+              ? 'Heritage'
+              : z.zoneType === 'condo-greenbelt'
+              ? 'Condo'
+              : z.zoneType === 'tech-business'
+              ? 'Tech'
+              : 'Orchard',
+          zoneColor: z.badgeColor,
+        });
+      }
+    }
+    return list;
+  }, [network, jumpLineFilter, jumpQuery]);
   const remainingM = Math.max(0, pose.segmentLengthM - pose.s);
   const progressPct = Math.max(0, Math.min(100, pose.progress * 100));
 
@@ -196,7 +247,9 @@ export function GameHud({
                 {landmark.name}
               </span>
             </div>
-            <span className="depth-tag">-{pose.depthM}m</span>
+              <span className="depth-tag">
+                {pose.depthM > 0 ? `-${pose.depthM}m` : 'ELEVATED'}
+              </span>
           </div>
 
           <div className="zone-banner">
@@ -310,11 +363,13 @@ export function GameHud({
               )}
               {cameraMode !== 'free' &&
                 cameraMode !== 'isometric' &&
-                cameraStatus.avoidingBuilding && (
+                cameraStatus.xrayActive && (
                   <span className="sub-pill curve">
                     {cameraStatus.trainUnderBuilding
-                      ? `UNDER BLDG · ${cameraStatus.sideOffsetDeg >= 0 ? '+' : ''}${Math.round(cameraStatus.sideOffsetDeg)}°`
-                      : `ORBIT ${cameraStatus.sideOffsetDeg >= 0 ? '+' : ''}${Math.round(cameraStatus.sideOffsetDeg)}°`}
+                      ? 'X-RAY · UNDER BLDG'
+                      : cameraStatus.blockingCount > 0
+                      ? `X-RAY · ${cameraStatus.blockingCount} BLDG`
+                      : 'X-RAY · CLEAR VIEW'}
                   </span>
                 )}
             </div>
@@ -359,10 +414,10 @@ export function GameHud({
             <div
               className="hud-card jump-popover"
               role="dialog"
-              aria-label="Jump to MRT Station"
+              aria-label="Jump to Any MRT Station"
             >
               <div className="jump-popover-header">
-                <span>Jump to Station ({route.line.shortName})</span>
+                <span>Jump to Any SG MRT Station</span>
                 <button
                   className="hud-btn"
                   style={{ padding: '3px 6px' }}
@@ -372,37 +427,74 @@ export function GameHud({
                   <X size={13} />
                 </button>
               </div>
+
+              <div className="jump-line-tabs">
+                <button
+                  className={`jump-line-tab ${jumpLineFilter === 'ALL' ? 'active' : ''}`}
+                  onClick={() => {
+                    setJumpLineFilter('ALL');
+                    setJumpQuery('');
+                  }}
+                >
+                  ALL
+                </button>
+                {network.lines.map((line) => (
+                  <button
+                    key={line.id}
+                    className={`jump-line-tab ${jumpLineFilter === line.id ? 'active' : ''}`}
+                    style={
+                      jumpLineFilter === line.id
+                        ? { backgroundColor: line.color, color: '#fff', borderColor: line.color }
+                        : undefined
+                    }
+                    onClick={() => {
+                      setJumpLineFilter(line.id);
+                      setJumpQuery('');
+                    }}
+                  >
+                    {line.shortName}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="text"
+                className="hud-input jump-search-input"
+                placeholder="Search station (e.g. Jurong, Changi, Orchard)…"
+                value={jumpQuery}
+                onChange={(e) => setJumpQuery(e.target.value)}
+              />
+
               <div className="jump-station-list">
-                {route.segments.map((seg, idx) => {
-                  const st = seg.fromStation;
-                  const stZone = resolveSingaporeZone(st.lng, st.lat);
-                  const isCurrent = idx === pose.segmentIndex;
+                {allJumpStations.map((st) => {
+                  const isCurrent =
+                    st.lineId === route.line.id &&
+                    st.code === pose.fromStation.code;
                   return (
                     <button
-                      key={`${seg.id}-${idx}`}
+                      key={`${st.lineId}:${st.code}`}
                       className={`jump-station-item ${isCurrent ? 'current' : ''}`}
                       onClick={() => {
-                        onJumpToSegment(idx);
+                        onJumpToAnyStation(st.lineId, st.code);
+                        setJumpQuery('');
                         setJumpOpen(false);
                       }}
                     >
-                      <span className="jump-st-code">{st.code}</span>
+                      <span
+                        className="jump-st-pill"
+                        style={{ backgroundColor: st.lineColor }}
+                      >
+                        {st.code}
+                      </span>
                       <span className="jump-st-name">{st.name}</span>
                       <span
                         className="jump-st-zone"
-                        style={{ borderColor: stZone.badgeColor, color: stZone.badgeColor }}
+                        style={{
+                          borderColor: st.zoneColor,
+                          color: st.zoneColor,
+                        }}
                       >
-                        {stZone.zoneType === 'cbd-financial'
-                          ? 'CBD'
-                          : stZone.zoneType === 'hdb-heartland'
-                          ? 'HDB'
-                          : stZone.zoneType === 'heritage-conservation'
-                          ? 'Heritage'
-                          : stZone.zoneType === 'condo-greenbelt'
-                          ? 'Condo'
-                          : stZone.zoneType === 'tech-business'
-                          ? 'Tech'
-                          : 'Orchard'}
+                        {st.zoneLabel}
                       </span>
                     </button>
                   );

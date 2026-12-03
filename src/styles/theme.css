@@ -296,8 +296,8 @@ body,
 
 /* Jump to Station popover */
 .jump-popover {
-  width: min(310px, calc(100vw - 24px));
-  max-height: 290px;
+  width: min(350px, calc(100vw - 24px));
+  max-height: 360px;
   display: flex;
   flex-direction: column;
   padding: 10px;
@@ -310,7 +310,50 @@ body,
   justify-content: space-between;
   font-size: 12px;
   font-weight: 700;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
+}
+
+.jump-line-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.jump-line-tab {
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--glass-border);
+  background: var(--pill-bg);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.jump-line-tab.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.jump-search-input {
+  padding: 6px 9px !important;
+  font-size: 12px !important;
+  margin-bottom: 7px;
+}
+
+.jump-st-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  padding: 2px 6px;
+  border-radius: 5px;
+  min-width: 40px;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .jump-station-list {

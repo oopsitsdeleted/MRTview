@@ -10,13 +10,6 @@ const OPENFREEMAP_GLYPHS =
 const ESRI_WORLD_IMAGERY_TILES =
   'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
-const BUILDING_HEIGHT_EXPR: ExpressionSpecification = [
-  'coalesce',
-  ['get', 'render_height'],
-  ['get', 'height'],
-  14,
-];
-
 const BUILDING_BASE_EXPR: ExpressionSpecification = [
   'coalesce',
   ['get', 'render_min_height'],
@@ -25,10 +18,29 @@ const BUILDING_BASE_EXPR: ExpressionSpecification = [
 ];
 
 /**
- * Deterministic height-based buckets so neighboring Singapore towers & HDB
- * blocks naturally vary across authentic architectural archetypes without
- * relying on optional OSM feature IDs.
+ * Clamp minimum extruded building height to 6 m so low industrial roofs/sheds
+ * never render as flat ground-level pancakes without ceilings.
  */
+const BUILDING_HEIGHT_EXPR: ExpressionSpecification = [
+  'max',
+  ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+  6,
+];
+
+/**
+ * Strictly non-overlapping wall top & roof cap base:
+ * - Walls occupy [base, BODY_TOP_EXPR]
+ * - Rooftop cap occupies [BODY_TOP_EXPR, ROOF_TOP_EXPR]
+ * Zero coplanar vertical wall overlap -> eliminates WebGL Z-fighting flicker!
+ */
+const BODY_TOP_EXPR: ExpressionSpecification = [
+  'max',
+  ['-', BUILDING_HEIGHT_EXPR, 0.9],
+  ['+', BUILDING_BASE_EXPR, 1.5],
+];
+
+const ROOF_TOP_EXPR: ExpressionSpecification = ['+', BODY_TOP_EXPR, 0.9];
+
 const BUCKET_2_EXPR: ExpressionSpecification = [
   '%',
   ['floor', ['*', BUILDING_HEIGHT_EXPR, 1.7]],
@@ -41,21 +53,37 @@ const BUCKET_3_EXPR: ExpressionSpecification = [
   3,
 ];
 
-/**
- * Build a MapLibre GL v5 3D Scene Style for Singapore supporting:
- * - `satellite-3d`: High-res Esri World Imagery + 6 Singapore facade archetypes
- *   (CBD blue glass, CBD bronze/biophilic sky-terrace, HDB cream, HDB teal BTO,
- *   modern SG condo, Peranakan shophouse) + dedicated 3D rooftop cap textures
- *   (HVAC/sky-gardens, HDB SolarNova solar panels & water tanks, condo rooftop
- *   pools, terracotta clay tiles).
- * - `onemap-hd`: Official SLA OneMap HD (`Default_HD` / `Night_HD`) + 3D buildings.
- * - `osm-vector`: Custom stylized 3D game vector map (OpenFreeMap).
- */
+/** Build solid/X-ray MapLibre layer filters for selective sightline translucency */
+export function buildSolidBuildingFilter(
+  blockingIds: (string | number)[]
+): ExpressionSpecification {
+  if (blockingIds.length === 0) {
+    return ['!=', ['get', 'hide_3d'], true];
+  }
+  return [
+    'all',
+    ['!=', ['get', 'hide_3d'], true],
+    ['!', ['in', ['id'], ['literal', blockingIds]]],
+  ];
+}
+
+export function buildXrayBuildingFilter(
+  blockingIds: (string | number)[]
+): ExpressionSpecification {
+  if (blockingIds.length === 0) {
+    return ['==', ['literal', 1], 0]; // Empty match when no buildings block camera
+  }
+  return [
+    'all',
+    ['!=', ['get', 'hide_3d'], true],
+    ['in', ['id'], ['literal', blockingIds]],
+  ];
+}
+
 /**
  * Build zone-tailored MapLibre `fill-extrusion-pattern` expressions for both
- * vertical walls and rooftop caps so Singapore's skyline genuinely reflects
- * the active corridor district (CBD glass vs HDB heartlands vs Heritage shophouses
- * vs Condo greenbelt vs Tech business parks).
+ * vertical walls and rooftop caps so Singapore's skyline reflects the active
+ * district (CBD glass, HDB heartlands, Heritage shophouses, Condos, Tech hubs).
  */
 export function buildZoneBuildingPatterns(
   theme: VisualTheme,
@@ -181,7 +209,6 @@ export function buildZoneBuildingPatterns(
     };
   }
 
-  // orchard-civic default (mixed commercial glass towers, malls & condos)
   return {
     facadePattern: [
       'case',
@@ -276,8 +303,8 @@ export function buildSingapore3DStyle(
           }
         : {
             'raster-brightness-max': 1.0,
-            'raster-saturation': 0.08,
-            'raster-contrast': 0.06,
+            'raster-saturation': 0.06,
+            'raster-contrast': 0.04,
           },
     });
   } else if (isOneMap) {
@@ -461,7 +488,8 @@ export function buildSingapore3DStyle(
     );
   }
 
-  // 3D Extruded Singapore Buildings + Dedicated Rooftop Caps!
+  // 3D Extruded Singapore Buildings — 100% solid opaque with non-overlapping roofs (zero Z-fighting!)
+  // plus a dedicated selective translucent X-ray layer ONLY for buildings blocking the camera sightline!
   if (isSatellite) {
     const { facadePattern, rooftopPattern } = buildZoneBuildingPatterns(
       theme,
@@ -475,12 +503,13 @@ export function buildSingapore3DStyle(
         source: 'openfreemap',
         'source-layer': 'building',
         minzoom: 13.5,
-        filter: ['!=', ['get', 'hide_3d'], true],
+        filter: buildSolidBuildingFilter([]),
         paint: {
-          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
           'fill-extrusion-base': BUILDING_BASE_EXPR,
+          'fill-extrusion-height': BODY_TOP_EXPR,
           'fill-extrusion-pattern': facadePattern,
-          'fill-extrusion-opacity': isNight ? 0.92 : 0.91,
+          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-opacity-transition': { duration: 420, delay: 0 },
           'fill-extrusion-vertical-gradient': true,
         },
       },
@@ -490,70 +519,98 @@ export function buildSingapore3DStyle(
         source: 'openfreemap',
         'source-layer': 'building',
         minzoom: 13.5,
-        filter: [
-          'all',
-          ['!=', ['get', 'hide_3d'], true],
-          ['>=', BUILDING_HEIGHT_EXPR, 5],
-        ],
+        filter: buildSolidBuildingFilter([]),
         paint: {
-          'fill-extrusion-base': ['max', ['-', BUILDING_HEIGHT_EXPR, 0.1], 0],
-          'fill-extrusion-height': ['+', BUILDING_HEIGHT_EXPR, 0.85],
+          'fill-extrusion-base': BODY_TOP_EXPR,
+          'fill-extrusion-height': ROOF_TOP_EXPR,
           'fill-extrusion-pattern': rooftopPattern,
-          'fill-extrusion-opacity': 0.96,
+          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-opacity-transition': { duration: 420, delay: 0 },
+        },
+      },
+      // Selective translucent glass shell ONLY for buildings currently blocking the camera -> train view!
+      {
+        id: 'sg-3d-buildings-xray',
+        type: 'fill-extrusion',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        minzoom: 13.5,
+        filter: buildXrayBuildingFilter([]),
+        paint: {
+          'fill-extrusion-base': BUILDING_BASE_EXPR,
+          'fill-extrusion-height': ROOF_TOP_EXPR,
+          'fill-extrusion-color': isNight ? '#38bdf8' : '#93c5fd',
+          'fill-extrusion-opacity': 0.22,
+          'fill-extrusion-vertical-gradient': true,
         },
       }
     );
   } else {
-    layers.push({
-      id: 'sg-3d-buildings',
-      type: 'fill-extrusion',
-      source: 'openfreemap',
-      'source-layer': 'building',
-      minzoom: 13.5,
-      filter: ['!=', ['get', 'hide_3d'], true],
-      paint: {
-        'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
-        'fill-extrusion-base': BUILDING_BASE_EXPR,
-        'fill-extrusion-color': isNight
-          ? [
-              'interpolate',
-              ['linear'],
-              BUILDING_HEIGHT_EXPR,
-              0,
-              '#10192e',
-              30,
-              '#172546',
-              75,
-              '#1e3a6d',
-              140,
-              '#2563eb',
-              220,
-              '#38bdf8',
-              290,
-              '#818cf8',
-            ]
-          : [
-              'interpolate',
-              ['linear'],
-              BUILDING_HEIGHT_EXPR,
-              0,
-              '#ebe4d8',
-              25,
-              '#f4efe6',
-              65,
-              '#e3eaf2',
-              130,
-              '#cbd9e8',
-              220,
-              '#b0c7de',
-            ],
-        'fill-extrusion-opacity': isNight ? 0.68 : 0.78,
-        'fill-extrusion-vertical-gradient': true,
+    layers.push(
+      {
+        id: 'sg-3d-buildings',
+        type: 'fill-extrusion',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        minzoom: 13.5,
+        filter: buildSolidBuildingFilter([]),
+        paint: {
+          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+          'fill-extrusion-base': BUILDING_BASE_EXPR,
+          'fill-extrusion-color': isNight
+            ? [
+                'interpolate',
+                ['linear'],
+                BUILDING_HEIGHT_EXPR,
+                0,
+                '#10192e',
+                30,
+                '#172546',
+                75,
+                '#1e3a6d',
+                140,
+                '#2563eb',
+                220,
+                '#38bdf8',
+                290,
+                '#818cf8',
+              ]
+            : [
+                'interpolate',
+                ['linear'],
+                BUILDING_HEIGHT_EXPR,
+                0,
+                '#ebe4d8',
+                25,
+                '#f4efe6',
+                65,
+                '#e3eaf2',
+                130,
+                '#cbd9e8',
+                220,
+                '#b0c7de',
+              ],
+          'fill-extrusion-opacity': isNight ? 0.78 : 0.88,
+          'fill-extrusion-vertical-gradient': true,
+        },
       },
-    });
+      {
+        id: 'sg-3d-buildings-xray',
+        type: 'fill-extrusion',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        minzoom: 13.5,
+        filter: buildXrayBuildingFilter([]),
+        paint: {
+          'fill-extrusion-base': BUILDING_BASE_EXPR,
+          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+          'fill-extrusion-color': isNight ? '#38bdf8' : '#93c5fd',
+          'fill-extrusion-opacity': 0.2,
+        },
+      }
+    );
   }
 
-  // Crisp upright rotating street & district labels for Satellite 3D & OSM Vector
   if (!isOneMap) {
     layers.push(
       {

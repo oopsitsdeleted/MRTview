@@ -64,5 +64,19 @@
   { "name": "Woodlands Waterfront & Causeway Point", "category": "Heartland", "lng": 103.7860, "lat": 1.4360, "tagline": "Northern regional centre facing the Johor Strait" },
   { "name": "Golden Mile & Beach Road", "category": "Heritage", "lng": 103.8641, "lat": 1.3029, "tagline": "Iconic terraced brutalist landmark & Nicoll Highway" },
   { "name": "Kallang River & Lavender", "category": "Waterfront", "lng": 103.8630, "lat": 1.3075, "tagline": "Historic basin & artisan cafe district" },
-  { "name": "Sengkang Riverside & Compass One", "category": "Heartland", "lng": 103.8954, "lat": 1.3917, "tagline": "Northeast town centre & floating wetlands" }
+  { "name": "Sengkang Riverside & Compass One", "category": "Heartland", "lng": 103.8954, "lat": 1.3917, "tagline": "Northeast town centre & floating wetlands" },
+  { "name": "Jurong East · JEM, Westgate & IMM", "category": "Regional Hub", "lng": 103.7426, "lat": 1.3335, "tagline": "Jurong Lake District's western commercial hub" },
+  { "name": "Jurong Lake Gardens & Chinese Garden", "category": "Park", "lng": 103.7295, "lat": 1.3390, "tagline": "Iconic twin pagodas & waterfront gardens" },
+  { "name": "Jurong Point & Boon Lay Central", "category": "Heartland", "lng": 103.7064, "lat": 1.3396, "tagline": "Major western transit & retail hub" },
+  { "name": "Clementi Mall & Town Centre", "category": "Heartland", "lng": 103.7644, "lat": 1.3150, "tagline": "Western university-belt HDB town centre" },
+  { "name": "Queenstown Heritage Estate", "category": "Heritage", "lng": 103.8058, "lat": 1.2948, "tagline": "Singapore's first satellite HDB town" },
+  { "name": "Jewel Changi Airport", "category": "Landmark", "lng": 103.9897, "lat": 1.3602, "tagline": "Rain Vortex dome & world-renowned airport hub" },
+  { "name": "Bedok Mall & Heartbeat@Bedok", "category": "Heartland", "lng": 103.9296, "lat": 1.3247, "tagline": "Eastern heartland town square & hawker hub" },
+  { "name": "Pasir Ris Park & White Sands", "category": "Park", "lng": 103.9495, "lat": 1.3738, "tagline": "Coastal mangrove boardwalk & seaside town" },
+  { "name": "AMK Hub & Ang Mo Kio Central", "category": "Heartland", "lng": 103.8485, "lat": 1.3694, "tagline": "Bustling central heartland town hub" },
+  { "name": "Northpoint City & Yishun Central", "category": "Heartland", "lng": 103.8358, "lat": 1.4295, "tagline": "Northern heartland mega-mall & town pond" },
+  { "name": "Sembawang & Sun Plaza", "category": "Heartland", "lng": 103.8195, "lat": 1.4483, "tagline": "Northern maritime heritage town" },
+  { "name": "Lot One & Choa Chu Kang Central", "category": "Heartland", "lng": 103.7449, "lat": 1.3850, "tagline": "North-western heartland interchange hub" },
+  { "name": "West Mall & Bukit Batok Town Park", "category": "Heartland", "lng": 103.7493, "lat": 1.3497, "tagline": "Little Guilin granite quarry park & town centre" },
+  { "name": "Tuas Mega Port & Industrial Corridor", "category": "Industrial", "lng": 103.6490, "lat": 1.3250, "tagline": "Western maritime & engineering corridor" }
 ]

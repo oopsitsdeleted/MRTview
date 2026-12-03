@@ -7,6 +7,7 @@ import {
   MRTMapView,
   type CameraDirectorStatus,
   type CameraMode,
+  type LiveMotionState,
 } from './map/MRTMapView';
 import type { MapProvider, VisualTheme } from './map/styles';
 import { resolveSingaporeZone } from './map/zoning';
@@ -48,9 +49,9 @@ export function App() {
   const [mapProvider, setMapProvider] = useState<MapProvider>('satellite-3d');
   const [cameraMode, setCameraMode] = useState<CameraMode>('street');
   const [cameraStatus, setCameraStatus] = useState<CameraDirectorStatus>({
-    sideOffsetDeg: 0,
+    blockingCount: 0,
     trainUnderBuilding: false,
-    avoidingBuilding: false,
+    xrayActive: false,
   });
 
   const [routeSheetOpen, setRouteSheetOpen] = useState(false);
@@ -68,9 +69,14 @@ export function App() {
     return buildActiveRoute(line, stationCode, direction);
   }, [lineId, stationCode, direction]);
 
-  // Persistent engine, simulator, landmark resolver, and sensor manager refs
+  // Persistent engine, simulator, landmark resolver, 60 Hz motion ref, and sensor manager refs
   const fusionRef = useRef<RailFusionEngine | null>(null);
   const simRef = useRef<VirtualMrtSimulator | null>(null);
+  const liveMotionRef = useRef<LiveMotionState>({
+    segmentIndex: 0,
+    s: 0,
+    velocityMps: 0,
+  });
   const landmarkResolverRef = useRef<OverheadLandmarkResolver>(
     new OverheadLandmarkResolver()
   );
@@ -120,6 +126,7 @@ export function App() {
     fusionRef.current?.setRoute(activeRoute);
     simRef.current?.setRoute(activeRoute);
     landmarkResolverRef.current.reset();
+    liveMotionRef.current = { segmentIndex: 0, s: 0, velocityMps: 0 };
     if (fusionRef.current) {
       setSnapshot(fusionRef.current.getSnapshot());
       setTelemetry([]);
@@ -136,7 +143,10 @@ export function App() {
     const manager = new LiveDeviceSensorManager(
       (sample) => {
         if (!fusionRef.current) return;
-        fusionRef.current.step(sample);
+        const snap = fusionRef.current.step(sample);
+        liveMotionRef.current.segmentIndex = snap.segmentIndex;
+        liveMotionRef.current.s = snap.s;
+        liveMotionRef.current.velocityMps = snap.velocityMps;
       },
       (status) => setSensorStatus(status)
     );
@@ -187,7 +197,11 @@ export function App() {
           const sample = sim.step(FIXED_DT);
           const gt = sim.getGroundTruth();
           engine.setDwellCountdown(gt.isDwelling ? gt.dwellRemainingSec : null);
-          engine.step(sample);
+          const snap = engine.step(sample);
+          // Push continuous 60 Hz position directly to MapLibre ref (eliminates 20 Hz ground judder!)
+          liveMotionRef.current.segmentIndex = snap.segmentIndex;
+          liveMotionRef.current.s = snap.s;
+          liveMotionRef.current.velocityMps = snap.velocityMps;
           accumSec -= FIXED_DT;
           subSteps++;
         }
@@ -318,6 +332,7 @@ export function App() {
       if (!engine) return;
 
       engine.jumpToSegment(safeIdx, 0);
+      liveMotionRef.current = { segmentIndex: safeIdx, s: 0, velocityMps: 0 };
       if (sim && modeRef.current === 'simulator') {
         sim.jumpToSegment(safeIdx, 1.0);
         engine.setDwellCountdown(1.0);
@@ -329,6 +344,31 @@ export function App() {
       setJumpNonce((n) => n + 1);
     },
     [activeRoute]
+  );
+
+  /** Jump directly to ANY station on ANY Singapore MRT line! */
+  const handleJumpToAnyStation = useCallback(
+    (targetLineId: string, targetStationCode: string) => {
+      if (targetLineId === activeRoute.line.id) {
+        const existingSegIdx = activeRoute.segments.findIndex(
+          (seg) => seg.fromStation.code === targetStationCode
+        );
+        if (existingSegIdx >= 0) {
+          handleJumpToSegment(existingSegIdx);
+          return;
+        }
+      }
+      // Switch line / starting station cleanly (buildActiveRoute flips automatically if terminus)
+      setLineId(targetLineId);
+      setStationCode(targetStationCode);
+      setDirection('forward');
+      setCameraMode('street');
+      setJumpNonce((n) => n + 1);
+      if (modeRef.current === 'simulator') {
+        setSimPlaying(true);
+      }
+    },
+    [activeRoute, handleJumpToSegment]
   );
 
   const handleSimSkipStation = useCallback(() => {
@@ -364,8 +404,7 @@ export function App() {
       <MRTMapView
         network={NETWORK}
         route={activeRoute}
-        pose={currentPose}
-        speedMps={snapshot.velocityMps}
+        liveMotionRef={liveMotionRef}
         theme={theme}
         mapProvider={mapProvider}
         zoneType={districtZone.zoneType}
@@ -377,6 +416,7 @@ export function App() {
 
       <GameHud
         mode={mode}
+        network={NETWORK}
         route={activeRoute}
         pose={currentPose}
         snapshot={snapshot}
@@ -399,7 +439,7 @@ export function App() {
         onSimCycleSpeed={handleSimCycleSpeed}
         onSimShakeTest={handleSimShakeTest}
         onSimSkipStation={handleSimSkipStation}
-        onJumpToSegment={handleJumpToSegment}
+        onJumpToAnyStation={handleJumpToAnyStation}
         onLiveStartSensors={() => {
           void deviceSensorRef.current?.start();
         }}

@@ -81,6 +81,18 @@ describe('Track Spline & Curvature Engine', () => {
     expect(cw.segments[0].toStation.code).toBe('CC34');
     expect(ccw.segments[0].fromStation.code).toBe('CC33');
     expect(ccw.segments[0].toStation.code).toBe('CC32');
+
+    // Verify full Singapore MRT network (all lines excluding LRT)
+    const lineIds = NETWORK.lines.map((l) => l.id);
+    expect(lineIds).toEqual(
+      expect.arrayContaining(['DTL', 'CCL', 'CCE', 'NEL', 'TEL', 'NSL', 'EWL', 'CGL'])
+    );
+    const nsl = NETWORK.lines.find((l) => l.id === 'NSL')!;
+    const ewl = NETWORK.lines.find((l) => l.id === 'EWL')!;
+    expect(nsl.stations[0].code).toBe('NS1');
+    expect(nsl.stations[nsl.stations.length - 1].code).toBe('NS28');
+    expect(ewl.stations[0].code).toBe('EW1');
+    expect(ewl.stations[ewl.stations.length - 1].code).toBe('EW33');
   });
 
   it('generates line-authentic sculpted MRT rolling stock, textured windows, headlights, and beacon GeoJSON', () => {

@@ -308,6 +308,25 @@ export function buildActiveRoute(
   };
 }
 
+/**
+ * Compute a smooth 70 m chord heading along the ActiveRoute so the chase camera
+ * never micro-jitters across curved OSM vertices.
+ */
+export function sampleSmoothChordBearingDeg(
+  route: ActiveRoute,
+  segmentIndex: number,
+  s: number
+): number {
+  const behind = sampleWithOffset(route, segmentIndex, s, -15);
+  const ahead = sampleWithOffset(route, segmentIndex, s, 55);
+  const dx = ahead.x - behind.x;
+  const dy = ahead.y - behind.y;
+  if (Math.hypot(dx, dy) < 1) {
+    return sampleRoutePose(route, segmentIndex, s).bearingDeg;
+  }
+  return vectorToBearingDeg(dx, dy);
+}
+
 /** Sample full TrackPose on an ActiveRoute at (segmentIndex, s) */
 export function sampleRoutePose(
   route: ActiveRoute,
@@ -522,6 +541,32 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-EWL',
   },
+  // Changi Airport Branch (EWL Alstom Movia R151)
+  CGL: {
+    model: 'Alstom Movia R151',
+    carCount: 6,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#f3f4f6',
+    stripePrimary: '#009645',
+    stripeSecondary: '#d42e12',
+    roofColor: '#e5e7eb',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-EWL',
+  },
+  // Circle Line Dhoby Ghaut Branch (Alstom Metropolis C830C)
+  CCE: {
+    model: 'Alstom Metropolis C830C',
+    carCount: 3,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#fa9e0d',
+    stripeSecondary: '#ea580c',
+    roofColor: '#dde3ea',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-CCL',
+  },
 };
 
 export function getRollingStockForLine(lineId: string): RollingStockSpec {
@@ -609,14 +654,14 @@ export function buildTrainRenderGeoJSON(
       },
     });
 
-    // 3. Secondary accent livery pinstripe (e.g., R151 red+green, DTL blue+cyan, TEL brown+gold)
+    // 3. Secondary accent livery pinstripe (strictly non-overlapping vertical span!)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
         role: 'livery-secondary',
         color: stock.stripeSecondary,
         base: 4.9,
-        height: 5.7,
+        height: 5.65,
       },
       geometry: {
         type: 'Polygon',
@@ -626,19 +671,19 @@ export function buildTrainRenderGeoJSON(
             sample.y,
             sample.bearingDeg,
             carLengthM,
-            carWidthM * 1.01
+            carWidthM * 1.005
           ),
         ],
       },
     });
 
-    // 4. Textured passenger window & sliding door cabin belt (covered cleanly by roof above!)
+    // 4. Textured passenger window & sliding door cabin belt (strictly [5.65, 9.7]!)
     windowFeatures.push({
       type: 'Feature',
       properties: {
         role: 'windows',
         textureId: stock.textureId,
-        base: 5.7,
+        base: 5.65,
         height: 9.7,
       },
       geometry: {
@@ -648,14 +693,14 @@ export function buildTrainRenderGeoJSON(
             sample.x,
             sample.y,
             sample.bearingDeg,
-            carLengthM * 0.99,
-            carWidthM * 0.99
+            carLengthM * 0.995,
+            carWidthM * 0.995
           ),
         ],
       },
     });
 
-    // 5. Sleek metallic silver/white upper roof shell (caps the textured window box cleanly!)
+    // 5. Sleek metallic silver/white upper roof shell (strictly [9.7, 11.1]!)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
@@ -671,8 +716,8 @@ export function buildTrainRenderGeoJSON(
             sample.x,
             sample.y,
             sample.bearingDeg,
-            carLengthM * 0.98,
-            carWidthM * 0.96
+            carLengthM * 0.99,
+            carWidthM * 0.97
           ),
         ],
       },
