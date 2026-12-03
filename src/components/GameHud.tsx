@@ -4,6 +4,7 @@ import {
   Building2,
   Compass,
   FastForward,
+  HelpCircle,
   Layers,
   MapPin,
   MapPinned,
@@ -54,6 +55,7 @@ interface GameHudProps {
   onToggleTheme: () => void;
   onToggleMapProvider: () => void;
   onCycleCamera: () => void;
+  onOpenGuide: () => void;
   onOpenRouteSheet: () => void;
   onToggleDebug: () => void;
   onSimTogglePlay: () => void;
@@ -92,6 +94,7 @@ export function GameHud({
   onToggleTheme,
   onToggleMapProvider,
   onCycleCamera,
+  onOpenGuide,
   onOpenRouteSheet,
   onToggleDebug,
   onSimTogglePlay,
@@ -265,6 +268,15 @@ export function GameHud({
         <div className="hud-toolbar">
           <button
             className="hud-btn"
+            onClick={onOpenGuide}
+            title="Quick Start Guide & 1-Shot Nearby MRT Detector"
+          >
+            <HelpCircle size={14} />
+            <span className="hide-sm">Start</span>
+          </button>
+
+          <button
+            className="hud-btn"
             onClick={onOpenRouteSheet}
             title="Choose MRT line, station & sensor mode"
           >
@@ -360,6 +372,9 @@ export function GameHud({
               )}
               {snapshot.handJitterGated && (
                 <span className="sub-pill jitter">JITTER GATED</span>
+              )}
+              {cameraMode === 'street' && cameraStatus.roadLocked && (
+                <span className="sub-pill road">ROAD CAM</span>
               )}
               {cameraMode !== 'free' &&
                 cameraMode !== 'isometric' &&

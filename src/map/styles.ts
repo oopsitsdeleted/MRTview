@@ -618,20 +618,22 @@ export function buildSingapore3DStyle(
         type: 'symbol',
         source: 'openfreemap',
         'source-layer': 'transportation_name',
-        minzoom: 14.5,
+        minzoom: 15,
         layout: {
-          'symbol-placement': 'line',
+          'symbol-placement': 'line-center',
+          'symbol-spacing': 340,
           'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
           'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 10.5, 17.5, 13.5],
-          'text-max-angle': 30,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 18.5, 12],
+          'text-pitch-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
         },
         paint: {
           'text-color': isSatellite || isNight ? '#f8fafc' : '#334155',
           'text-halo-color':
             isSatellite || isNight ? 'rgba(6, 10, 20, 0.88)' : '#ffffff',
           'text-halo-width': 2.0,
-          'text-opacity': 0.92,
+          'text-opacity': 0.85,
         },
       },
       {

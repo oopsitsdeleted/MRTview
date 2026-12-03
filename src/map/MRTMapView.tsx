@@ -10,6 +10,7 @@ import type { ActiveRoute, MrtNetworkData } from '../track/types';
 import {
   BuildingAvoidingCameraDirector,
   extractObstaclesFromFeatures,
+  extractRoadSegmentsFromFeatures,
 } from './cameraDirector';
 import {
   buildSingapore3DStyle,
@@ -39,6 +40,7 @@ export interface CameraDirectorStatus {
   blockingCount: number;
   trainUnderBuilding: boolean;
   xrayActive: boolean;
+  roadLocked: boolean;
 }
 
 interface MRTMapViewProps {
@@ -486,12 +488,12 @@ export function MRTMapView({
       container: containerRef.current,
       style: buildSingapore3DStyle(theme, mapProvider, zoneType),
       center: [initialPose.lng, initialPose.lat],
-      zoom: 17.2,
-      pitch: 72,
+      zoom: 18.65,
+      pitch: 81.2,
       bearing: initialPose.bearingDeg,
-      maxPitch: 82,
+      maxPitch: 85,
       minZoom: 11,
-      maxZoom: 19,
+      maxZoom: 19.5,
       canvasContextAttributes: { antialias: true },
       attributionControl: false,
     });
@@ -742,6 +744,7 @@ export function MRTMapView({
 
         if (mode !== 'free') {
           const director = directorRef.current;
+          const viewportH = containerRef.current?.clientHeight || 720;
 
           if (
             (mode === 'street' || mode === 'chase') &&
@@ -749,14 +752,23 @@ export function MRTMapView({
           ) {
             lastObstacleScanMs = nowMs;
             try {
-              const rawFeatures = map.querySourceFeatures('openfreemap', {
+              const rawBuildings = map.querySourceFeatures('openfreemap', {
                 sourceLayer: 'building',
               });
+              const rawRoads = map.querySourceFeatures('openfreemap', {
+                sourceLayer: 'transportation',
+              });
               const obstacles = extractObstaclesFromFeatures(
-                rawFeatures,
+                rawBuildings,
                 currentPose.lng,
                 currentPose.lat,
-                240
+                290
+              );
+              const roads = extractRoadSegmentsFromFeatures(
+                rawRoads,
+                currentPose.lng,
+                currentPose.lat,
+                290
               );
               director.evaluateObstacles(
                 currentPose.lng,
@@ -764,7 +776,9 @@ export function MRTMapView({
                 smoothHeadingDeg,
                 v,
                 obstacles,
-                mode
+                mode,
+                roads,
+                viewportH
               );
             } catch {
               // Vector tiles may still be loading
@@ -777,7 +791,8 @@ export function MRTMapView({
             smoothHeadingDeg,
             v,
             mode,
-            dt
+            dt,
+            viewportH
           );
 
           // Turn buildings blocking the camera sightline translucent (per-ID or smooth GPU fade)
@@ -796,6 +811,7 @@ export function MRTMapView({
               blockingCount: cam.blockingBuildingIds.length,
               trainUnderBuilding: cam.trainUnderBuilding,
               xrayActive: cam.xrayActive,
+              roadLocked: cam.roadLocked,
             });
           }
         } else {

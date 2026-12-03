@@ -344,13 +344,28 @@ export class RailFusionEngine {
         this.phase = 'CRUISING';
       }
 
-      // Integrate velocity with deadband during steady cruise to eliminate residual micro-drift
+      // Integrate velocity with deadband during steady cruise to suppress micro hand-tilt drift
       let effectiveAccel = aFwd;
-      if (Math.abs(effectiveAccel) < 0.045) {
+      const deadband = this.phase === 'CRUISING' ? 0.065 : 0.045;
+      if (Math.abs(effectiveAccel) < deadband) {
         effectiveAccel = 0;
       }
 
       this.v += effectiveAccel * dt;
+
+      // Real-world MRT cruise-keeper: if broadband rail vibration confirms the train is still
+      // rolling steadily along the track and no braking is detected, prevent tiny hand-tilt leaks
+      // from decaying speed prematurely mid-tunnel.
+      if (
+        this.phase === 'CRUISING' &&
+        !handJitterGated &&
+        zuptState.railRumbleRms > 0.055 &&
+        aFwd > -0.22 &&
+        this.v < 6.5 &&
+        this.movingTimeThisSeg > 8
+      ) {
+        this.v += (6.5 - this.v) * Math.min(1, dt * 1.5);
+      }
 
       // Enforce physical MRT CBTC speed envelope [0, speedLimit]
       const vCap = poseSample.speedLimitMps;

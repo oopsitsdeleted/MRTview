@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameHud, type TrackingMode } from './components/GameHud';
+import { LaunchGuideModal } from './components/LaunchGuideModal';
 import { RouteSelectorSheet } from './components/RouteSelectorSheet';
 import { SensorDebugDrawer } from './components/SensorDebugDrawer';
 import networkRaw from './data/mrt-network.json';
@@ -33,11 +34,28 @@ import { buildActiveRoute, sampleRoutePose } from './track/spline';
 import type { MrtNetworkData, RouteDirection } from './track/types';
 
 const NETWORK = networkRaw as MrtNetworkData;
+const GUIDE_SEEN_KEY = 'mrtview_seen_launch_guide_v1';
 
 // Default flagship showcase: DTL Promenade -> Bayfront -> Downtown -> Telok Ayer -> Chinatown
 const DEFAULT_LINE_ID = 'DTL';
 const DEFAULT_STATION_CODE = 'DT15';
 const DEFAULT_DIRECTION: RouteDirection = 'forward';
+
+function shouldShowGuideOnLaunch(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_SEEN_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+function markGuideSeen(): void {
+  try {
+    localStorage.setItem(GUIDE_SEEN_KEY, '1');
+  } catch {
+    // Ignore storage failures
+  }
+}
 
 export function App() {
   const [lineId, setLineId] = useState(DEFAULT_LINE_ID);
@@ -52,8 +70,12 @@ export function App() {
     blockingCount: 0,
     trainUnderBuilding: false,
     xrayActive: false,
+    roadLocked: false,
   });
 
+  const [guideOpen, setGuideOpen] = useState<boolean>(() =>
+    shouldShowGuideOnLaunch()
+  );
   const [routeSheetOpen, setRouteSheetOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
 
@@ -303,7 +325,28 @@ export function App() {
       setDirection(sel.direction);
       setMode(sel.mode);
       setRouteSheetOpen(false);
+      setGuideOpen(false);
+      markGuideSeen();
       setCameraMode('street');
+
+      // Always reset engine & motion cleanly to s=0, v=0 (even if route stayed identical)
+      const nextLine =
+        NETWORK.lines.find((l) => l.id === sel.lineId) || NETWORK.lines[0];
+      const nextRoute = buildActiveRoute(
+        nextLine,
+        sel.stationCode,
+        sel.direction
+      );
+      fusionRef.current?.setRoute(nextRoute);
+      fusionRef.current?.setDwellCountdown(null);
+      simRef.current?.setRoute(nextRoute);
+      liveMotionRef.current = { segmentIndex: 0, s: 0, velocityMps: 0 };
+      if (fusionRef.current) {
+        setSnapshot(fusionRef.current.getSnapshot());
+        setTelemetry([]);
+      }
+      setJumpNonce((n) => n + 1);
+
       if (sel.mode === 'simulator') {
         setSimPlaying(true);
       } else {
@@ -312,6 +355,11 @@ export function App() {
     },
     []
   );
+
+  const handleDismissGuide = useCallback(() => {
+    setGuideOpen(false);
+    markGuideSeen();
+  }, []);
 
   const handleSimCycleSpeed = useCallback(() => {
     setSimTimeScale((prev) => (prev === 1 ? 2 : prev === 2 ? 4 : 1));
@@ -433,6 +481,7 @@ export function App() {
         onToggleTheme={handleToggleTheme}
         onToggleMapProvider={handleToggleMapProvider}
         onCycleCamera={handleCycleCamera}
+        onOpenGuide={() => setGuideOpen(true)}
         onOpenRouteSheet={() => setRouteSheetOpen(true)}
         onToggleDebug={() => setDebugOpen((o) => !o)}
         onSimTogglePlay={() => setSimPlaying((p) => !p)}
@@ -461,6 +510,17 @@ export function App() {
           onUpdateSimConfig={handleUpdateSimConfig}
           onChangeOneMapToken={handleChangeOneMapToken}
           onClose={() => setDebugOpen(false)}
+        />
+      )}
+
+      {guideOpen && (
+        <LaunchGuideModal
+          network={NETWORK}
+          initialLineId={lineId}
+          initialStationCode={stationCode}
+          initialDirection={direction}
+          onStart={handleApplyRoute}
+          onDismiss={handleDismissGuide}
         />
       )}
 
