@@ -1,4 +1,4 @@
-import type { StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl';
 
 export type VisualTheme = 'cyber-night' | 'daylight-diorama';
 export type MapProvider = 'satellite-3d' | 'onemap-hd' | 'osm-vector';
@@ -9,16 +9,46 @@ const OPENFREEMAP_GLYPHS =
 const ESRI_WORLD_IMAGERY_TILES =
   'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
+const BUILDING_HEIGHT_EXPR: ExpressionSpecification = [
+  'coalesce',
+  ['get', 'render_height'],
+  ['get', 'height'],
+  14,
+];
+
+const BUILDING_BASE_EXPR: ExpressionSpecification = [
+  'coalesce',
+  ['get', 'render_min_height'],
+  ['get', 'min_height'],
+  0,
+];
+
+/**
+ * Deterministic height-based buckets so neighboring Singapore towers & HDB
+ * blocks naturally vary across authentic architectural archetypes without
+ * relying on optional OSM feature IDs.
+ */
+const BUCKET_2_EXPR: ExpressionSpecification = [
+  '%',
+  ['floor', ['*', BUILDING_HEIGHT_EXPR, 1.7]],
+  2,
+];
+
+const BUCKET_3_EXPR: ExpressionSpecification = [
+  '%',
+  ['floor', ['*', BUILDING_HEIGHT_EXPR, 1.3]],
+  3,
+];
+
 /**
  * Build a MapLibre GL v5 3D Scene Style for Singapore supporting:
- * - 3 Map Providers:
- *   1. `satellite-3d` (Default): High-res Esri World Imagery satellite ground +
- *      textured architectural 3D buildings (`fill-extrusion-pattern`) + crisp floating labels
- *   2. `onemap-hd`: Official SLA OneMap HD (`Default_HD` / `Night_HD`) + 3D buildings
- *   3. `osm-vector`: Custom stylized 3D game vector map (OpenFreeMap)
- * - 2 Lighting Themes:
- *   - `daylight-diorama` (Sunlit Daylight / Realistic Sky)
- *   - `cyber-night` (Moonlit Night Satellite / Cyber Neon X-Ray)
+ * - `satellite-3d`: High-res Esri World Imagery + 6 Singapore facade archetypes
+ *   (CBD blue glass, CBD bronze/biophilic sky-terrace, HDB cream, HDB teal BTO,
+ *   modern SG condo, Peranakan shophouse) + dedicated 3D rooftop cap textures
+ *   (HVAC/sky-gardens, HDB SolarNova solar panels & water tanks, condo rooftop
+ *   pools, terracotta clay tiles).
+ * - `onemap-hd`: Official SLA OneMap HD (`Default_HD` / `Night_HD`) + 3D buildings.
+ * - `osm-vector`: Custom stylized 3D game vector map (OpenFreeMap).
  */
 export function buildSingapore3DStyle(
   theme: VisualTheme,
@@ -27,6 +57,7 @@ export function buildSingapore3DStyle(
   const isNight = theme === 'cyber-night';
   const isSatellite = provider === 'satellite-3d';
   const isOneMap = provider === 'onemap-hd';
+  const timeTag = isNight ? 'night' : 'day';
 
   const sources: StyleSpecification['sources'] = {
     openfreemap: {
@@ -62,7 +93,11 @@ export function buildSingapore3DStyle(
       id: 'background',
       type: 'background',
       paint: {
-        'background-color': isNight ? '#060a14' : isSatellite ? '#1c2b36' : '#ede9df',
+        'background-color': isNight
+          ? '#060a14'
+          : isSatellite
+          ? '#1c2b36'
+          : '#ede9df',
       },
     },
   ];
@@ -74,7 +109,6 @@ export function buildSingapore3DStyle(
       source: 'satellite',
       paint: isNight
         ? {
-            // Transform daytime satellite imagery into moody moonlit nighttime aerial view
             'raster-brightness-max': 0.44,
             'raster-brightness-min': 0.02,
             'raster-saturation': -0.35,
@@ -98,7 +132,6 @@ export function buildSingapore3DStyle(
       },
     });
   } else {
-    // Pure custom-styled OpenStreetMap / OpenFreeMap 3D game vector layers
     layers.push(
       {
         id: 'landcover-wood-grass',
@@ -268,10 +301,34 @@ export function buildSingapore3DStyle(
     );
   }
 
-  // 3D Extruded Singapore Buildings
+  // 3D Extruded Singapore Buildings + Dedicated Rooftop Caps!
   if (isSatellite) {
-    // Textured architectural 3D buildings over real satellite imagery!
-    // Split mid-rise concrete/windows vs tall glass curtain-wall skyscrapers.
+    const facadePatternExpr: ExpressionSpecification = [
+      'case',
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 85], ['==', BUCKET_2_EXPR, 0]],
+      `facade-${timeTag}-cbd-blue`,
+      ['>=', BUILDING_HEIGHT_EXPR, 85],
+      `facade-${timeTag}-cbd-bronze`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 0]],
+      `facade-${timeTag}-hdb-cream`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 1]],
+      `facade-${timeTag}-hdb-teal`,
+      ['>=', BUILDING_HEIGHT_EXPR, 22],
+      `facade-${timeTag}-condo`,
+      `facade-${timeTag}-shophouse`,
+    ];
+
+    const rooftopPatternExpr: ExpressionSpecification = [
+      'case',
+      ['>=', BUILDING_HEIGHT_EXPR, 85],
+      `roof-${timeTag}-cbd`,
+      ['all', ['>=', BUILDING_HEIGHT_EXPR, 22], ['==', BUCKET_3_EXPR, 2]],
+      `roof-${timeTag}-condo`,
+      ['>=', BUILDING_HEIGHT_EXPR, 22],
+      `roof-${timeTag}-hdb`,
+      `roof-${timeTag}-shophouse`,
+    ];
+
     layers.push(
       {
         id: 'sg-3d-buildings',
@@ -279,31 +336,20 @@ export function buildSingapore3DStyle(
         source: 'openfreemap',
         'source-layer': 'building',
         minzoom: 13.5,
-        filter: [
-          'all',
-          ['!=', ['get', 'hide_3d'], true],
-          ['<', ['coalesce', ['get', 'render_height'], ['get', 'height'], 14], 42],
-        ],
+        filter: ['!=', ['get', 'hide_3d'], true],
         paint: {
-          'fill-extrusion-height': [
-            'coalesce',
-            ['get', 'render_height'],
-            ['get', 'height'],
-            12,
-          ],
-          'fill-extrusion-base': [
-            'coalesce',
-            ['get', 'render_min_height'],
-            ['get', 'min_height'],
-            0,
-          ],
-          'fill-extrusion-pattern': isNight ? 'facade-night-mid' : 'facade-day-mid',
-          'fill-extrusion-opacity': isNight ? 0.86 : 0.88,
+          'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+          'fill-extrusion-base': BUILDING_BASE_EXPR,
+          'fill-extrusion-pattern': facadePatternExpr,
+          'fill-extrusion-opacity': isNight ? 0.92 : 0.91,
           'fill-extrusion-vertical-gradient': true,
         },
       },
+      // Thin 0.9 m architectural rooftop cap so flat tops display real Singapore rooftops
+      // (HVAC/sky-gardens, HDB SolarNova solar panels + water tanks, condo pools, terracotta tiles)
+      // instead of repeating wall windows!
       {
-        id: 'sg-3d-skyscrapers',
+        id: 'sg-3d-rooftops',
         type: 'fill-extrusion',
         source: 'openfreemap',
         'source-layer': 'building',
@@ -311,26 +357,13 @@ export function buildSingapore3DStyle(
         filter: [
           'all',
           ['!=', ['get', 'hide_3d'], true],
-          ['>=', ['coalesce', ['get', 'render_height'], ['get', 'height'], 14], 42],
+          ['>=', BUILDING_HEIGHT_EXPR, 5],
         ],
         paint: {
-          'fill-extrusion-height': [
-            'coalesce',
-            ['get', 'render_height'],
-            ['get', 'height'],
-            48,
-          ],
-          'fill-extrusion-base': [
-            'coalesce',
-            ['get', 'render_min_height'],
-            ['get', 'min_height'],
-            0,
-          ],
-          'fill-extrusion-pattern': isNight
-            ? 'facade-night-glass'
-            : 'facade-day-glass',
-          'fill-extrusion-opacity': isNight ? 0.88 : 0.86,
-          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-base': ['max', ['-', BUILDING_HEIGHT_EXPR, 0.1], 0],
+          'fill-extrusion-height': ['+', BUILDING_HEIGHT_EXPR, 0.85],
+          'fill-extrusion-pattern': rooftopPatternExpr,
+          'fill-extrusion-opacity': 0.96,
         },
       }
     );
@@ -343,23 +376,13 @@ export function buildSingapore3DStyle(
       minzoom: 13.5,
       filter: ['!=', ['get', 'hide_3d'], true],
       paint: {
-        'fill-extrusion-height': [
-          'coalesce',
-          ['get', 'render_height'],
-          ['get', 'height'],
-          14,
-        ],
-        'fill-extrusion-base': [
-          'coalesce',
-          ['get', 'render_min_height'],
-          ['get', 'min_height'],
-          0,
-        ],
+        'fill-extrusion-height': BUILDING_HEIGHT_EXPR,
+        'fill-extrusion-base': BUILDING_BASE_EXPR,
         'fill-extrusion-color': isNight
           ? [
               'interpolate',
               ['linear'],
-              ['coalesce', ['get', 'render_height'], ['get', 'height'], 14],
+              BUILDING_HEIGHT_EXPR,
               0,
               '#10192e',
               30,
@@ -376,7 +399,7 @@ export function buildSingapore3DStyle(
           : [
               'interpolate',
               ['linear'],
-              ['coalesce', ['get', 'render_height'], ['get', 'height'], 14],
+              BUILDING_HEIGHT_EXPR,
               0,
               '#ebe4d8',
               25,
@@ -412,7 +435,8 @@ export function buildSingapore3DStyle(
         },
         paint: {
           'text-color': isSatellite || isNight ? '#f8fafc' : '#334155',
-          'text-halo-color': isSatellite || isNight ? 'rgba(6, 10, 20, 0.88)' : '#ffffff',
+          'text-halo-color':
+            isSatellite || isNight ? 'rgba(6, 10, 20, 0.88)' : '#ffffff',
           'text-halo-width': 2.0,
           'text-opacity': 0.92,
         },
@@ -437,7 +461,8 @@ export function buildSingapore3DStyle(
         },
         paint: {
           'text-color': isSatellite || isNight ? '#f1f5f9' : '#334155',
-          'text-halo-color': isSatellite || isNight ? 'rgba(5, 8, 20, 0.9)' : '#ffffff',
+          'text-halo-color':
+            isSatellite || isNight ? 'rgba(5, 8, 20, 0.9)' : '#ffffff',
           'text-halo-width': 2.2,
           'text-opacity': 0.88,
         },
@@ -472,7 +497,6 @@ export function buildSingapore3DStyle(
           'fog-ground-blend': 0.52,
         }
       : {
-          // Crisp tropical Singapore sky for low-altitude street-level horizon!
           'sky-color': '#3b82f6',
           'sky-horizon-blend': 0.48,
           'horizon-color': '#dbeafe',

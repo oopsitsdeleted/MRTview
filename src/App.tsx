@@ -3,7 +3,11 @@ import { GameHud, type TrackingMode } from './components/GameHud';
 import { RouteSelectorSheet } from './components/RouteSelectorSheet';
 import { SensorDebugDrawer } from './components/SensorDebugDrawer';
 import networkRaw from './data/mrt-network.json';
-import { MRTMapView, type CameraMode } from './map/MRTMapView';
+import {
+  MRTMapView,
+  type CameraDirectorStatus,
+  type CameraMode,
+} from './map/MRTMapView';
 import type { MapProvider, VisualTheme } from './map/styles';
 import { LiveDeviceSensorManager } from './sensors/deviceSensors';
 import { RailFusionEngine } from './sensors/railFilter';
@@ -42,6 +46,11 @@ export function App() {
   const [theme, setTheme] = useState<VisualTheme>('daylight-diorama');
   const [mapProvider, setMapProvider] = useState<MapProvider>('satellite-3d');
   const [cameraMode, setCameraMode] = useState<CameraMode>('street');
+  const [cameraStatus, setCameraStatus] = useState<CameraDirectorStatus>({
+    sideOffsetDeg: 0,
+    trainUnderBuilding: false,
+    avoidingBuilding: false,
+  });
 
   const [routeSheetOpen, setRouteSheetOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
@@ -337,6 +346,7 @@ export function App() {
         mapProvider={mapProvider}
         cameraMode={cameraMode}
         onUserDragFree={handleUserDragFree}
+        onCameraStatusChange={setCameraStatus}
       />
 
       <GameHud
@@ -347,6 +357,7 @@ export function App() {
         theme={theme}
         mapProvider={mapProvider}
         cameraMode={cameraMode}
+        cameraStatus={cameraStatus}
         simPlaying={simPlaying}
         simTimeScale={simTimeScale}
         sensorStatus={sensorStatus}

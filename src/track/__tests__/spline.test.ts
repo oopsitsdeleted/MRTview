@@ -83,15 +83,24 @@ describe('Track Spline & Curvature Engine', () => {
     expect(ccw.segments[0].toStation.code).toBe('CC32');
   });
 
-  it('generates valid 3-car articulated 3D train, headlight, and beacon GeoJSON', () => {
+  it('generates line-authentic sculpted MRT rolling stock, textured windows, headlights, and beacon GeoJSON', () => {
     const dtl = NETWORK.lines.find((l) => l.id === 'DTL')!;
-    const route = buildActiveRoute(dtl, 'DT15', 'forward');
-    const geo = buildTrainRenderGeoJSON(route, 0, 240, 16);
+    const dtlRoute = buildActiveRoute(dtl, 'DT15', 'forward');
+    const dtlGeo = buildTrainRenderGeoJSON(dtlRoute, 0, 240, 16);
 
-    // 3 cars x (body + roof) = 6 extrusion polygons
-    expect(geo.carriages.features.length).toBe(6);
-    expect(geo.headlight.features.length).toBe(1);
-    expect(geo.beacon.features.length).toBe(2);
-    expect(geo.activeSegment.features.length).toBe(2);
+    // DTL C951 is a 3-car trainset with 3 textured window bands + multi-part chassis/livery/roof/HVAC/gangways/lights
+    expect(dtlGeo.carriageWindows.features.length).toBe(3);
+    expect(dtlGeo.carriageWindows.features[0].properties?.textureId).toBe('train-side-DTL');
+    expect(dtlGeo.carriages.features.length).toBeGreaterThanOrEqual(20);
+    expect(dtlGeo.headlight.features.length).toBe(1);
+    expect(dtlGeo.beacon.features.length).toBe(2);
+    expect(dtlGeo.activeSegment.features.length).toBe(2);
+
+    // NSL R151 is a 6-car trainset
+    const nsl = NETWORK.lines.find((l) => l.id === 'NSL')!;
+    const nslRoute = buildActiveRoute(nsl, 'NS21', 'forward');
+    const nslGeo = buildTrainRenderGeoJSON(nslRoute, 0, 260, 15);
+    expect(nslGeo.carriageWindows.features.length).toBe(6);
+    expect(nslGeo.carriageWindows.features[0].properties?.textureId).toBe('train-side-NSL');
   });
 });

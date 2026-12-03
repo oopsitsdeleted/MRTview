@@ -424,8 +424,13 @@ body,
 }
 
 .sub-pill.curve {
-  background: rgba(129, 140, 248, 0.25);
-  color: #a5b4fc;
+  background: rgba(99, 102, 241, 0.2);
+  color: #818cf8;
+}
+
+.app-shell[data-theme='daylight-diorama'] .sub-pill.curve {
+  background: rgba(79, 70, 229, 0.14);
+  color: #4338ca;
 }
 
 .sub-pill.jitter {

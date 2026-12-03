@@ -422,17 +422,119 @@ function circlePolygonRing(
   return ring;
 }
 
+export interface RollingStockSpec {
+  model: string;
+  carCount: number;
+  carLengthM: number;
+  carWidthM: number;
+  bodyColor: string;
+  stripePrimary: string;
+  stripeSecondary: string;
+  roofColor: string;
+  hvacColor: string;
+  textureId: string;
+}
+
+/** Authentic Singapore MRT rolling stock specs per line */
+export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
+  // Bombardier MOVIA C951 (3-car, white/silver + royal blue & cyan stripe)
+  DTL: {
+    model: 'Bombardier MOVIA C951',
+    carCount: 3,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#f1f5f9',
+    stripePrimary: '#005ec4',
+    stripeSecondary: '#38bdf8',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-DTL',
+  },
+  // Alstom Metropolis C830C / C851E (3-car, metallic silver + SMRT amber-orange)
+  CCL: {
+    model: 'Alstom Metropolis C830C',
+    carCount: 3,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#eef2f6',
+    stripePrimary: '#fa9e0d',
+    stripeSecondary: '#ea580c',
+    roofColor: '#dde3ea',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-CCL',
+  },
+  // Kawasaki-CRRC CT251 (4-car, 5-door, brushed silver + LTA brown & gold)
+  TEL: {
+    model: 'Kawasaki-CRRC CT251',
+    carCount: 4,
+    carLengthM: 22.5,
+    carWidthM: 5.8,
+    bodyColor: '#e8edf2',
+    stripePrimary: '#9d5b25',
+    stripeSecondary: '#f59e0b',
+    roofColor: '#dce2e8',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-TEL',
+  },
+  // Alstom Metropolis C751C / C851E (6-car, pearl white + SBS purple & crimson)
+  NEL: {
+    model: 'Alstom Metropolis C751C',
+    carCount: 6,
+    carLengthM: 22.5,
+    carWidthM: 5.8,
+    bodyColor: '#f8fafc',
+    stripePrimary: '#9900aa',
+    stripeSecondary: '#e11d48',
+    roofColor: '#e2e8f0',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-NEL',
+  },
+  // Alstom Movia R151 (6-car, white/silver + crimson red & emerald green stripes)
+  NSL: {
+    model: 'Alstom Movia R151',
+    carCount: 6,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#f3f4f6',
+    stripePrimary: '#d42e12',
+    stripeSecondary: '#009645',
+    roofColor: '#e5e7eb',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-NSL',
+  },
+  // Alstom Movia R151 (6-car, white/silver + emerald green & crimson red stripes)
+  EWL: {
+    model: 'Alstom Movia R151',
+    carCount: 6,
+    carLengthM: 22.8,
+    carWidthM: 5.8,
+    bodyColor: '#f3f4f6',
+    stripePrimary: '#009645',
+    stripeSecondary: '#d42e12',
+    roofColor: '#e5e7eb',
+    hvacColor: '#cbd5e1',
+    textureId: 'train-side-EWL',
+  },
+};
+
+export function getRollingStockForLine(lineId: string): RollingStockSpec {
+  return MRT_ROLLING_STOCK[lineId] || MRT_ROLLING_STOCK.DTL;
+}
+
 export interface TrainRenderGeoJSON {
+  /** Solid sculpted MRT train parts (chassis, livery stripes, roofs, HVAC pods, windshields, lights, gangways) */
   carriages: GeoJSON.FeatureCollection;
+  /** Textured cabin side-wall window bands (`fill-extrusion-pattern`) */
+  carriageWindows: GeoJSON.FeatureCollection;
   headlight: GeoJSON.FeatureCollection;
   beacon: GeoJSON.FeatureCollection;
   activeSegment: GeoJSON.FeatureCollection;
 }
 
 /**
- * Generates live 3D GeoJSON features for the articulated 3-car MRT train,
- * directional tunnel headlight cone, vertical X-ray surface beacon, and
- * active traversed/remaining segment progress lines.
+ * Generates sculpted, line-authentic 3D GeoJSON rolling stock (accurate car
+ * count, colored stripes, textured window/door bands, silver roof with twin
+ * HVAC pods, inter-car gangways, dark cab windshields, LED headlights & taillights).
  */
 export function buildTrainRenderGeoJSON(
   route: ActiveRoute,
@@ -440,54 +542,290 @@ export function buildTrainRenderGeoJSON(
   s: number,
   speedMps: number
 ): TrainRenderGeoJSON {
-  const carCount = 3;
-  const carLengthM = 24;
-  const carWidthM = 6.5; // Slightly widened for dramatic 3D bird's-eye readability
-  const carSpacingM = 27;
+  const stock = getRollingStockForLine(route.line.id);
+  const { carCount, carLengthM, carWidthM } = stock;
+  const carSpacingM = carLengthM + 2.2;
 
   const carriageFeatures: GeoJSON.Feature[] = [];
+  const windowFeatures: GeoJSON.Feature[] = [];
+
   for (let c = 0; c < carCount; c++) {
     const offset = -c * carSpacingM;
     const sample = sampleWithOffset(route, segmentIndex, s, offset);
-    const bodyRing = orientedBoxRing(
-      sample.x,
-      sample.y,
-      sample.bearingDeg,
-      carLengthM,
-      carWidthM
-    );
+    const rad = (sample.bearingDeg * Math.PI) / 180;
+    const fx = Math.sin(rad);
+    const fy = Math.cos(rad);
+
+    // 1. Dark steel bogie underframe / skirt
     carriageFeatures.push({
       type: 'Feature',
       properties: {
-        role: c === 0 ? 'lead' : 'car',
-        height: 14,
-        base: 2,
+        role: 'chassis',
+        color: '#1e293b',
+        base: 1.0,
+        height: 2.8,
       },
-      geometry: { type: 'Polygon', coordinates: [bodyRing] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          orientedBoxRing(
+            sample.x,
+            sample.y,
+            sample.bearingDeg,
+            carLengthM * 0.94,
+            carWidthM * 0.88
+          ),
+        ],
+      },
     });
 
-    // Illuminated roof stripe on each carriage
-    const roofRing = orientedBoxRing(
-      sample.x,
-      sample.y,
-      sample.bearingDeg,
-      carLengthM * 0.72,
-      carWidthM * 0.42
-    );
+    // 2. Primary line-colored lower livery band
+    carriageFeatures.push({
+      type: 'Feature',
+      properties: {
+        role: 'livery-primary',
+        color: stock.stripePrimary,
+        base: 2.8,
+        height: 4.9,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          orientedBoxRing(
+            sample.x,
+            sample.y,
+            sample.bearingDeg,
+            carLengthM,
+            carWidthM
+          ),
+        ],
+      },
+    });
+
+    // 3. Secondary accent livery pinstripe (e.g., R151 red+green, DTL blue+cyan, TEL brown+gold)
+    carriageFeatures.push({
+      type: 'Feature',
+      properties: {
+        role: 'livery-secondary',
+        color: stock.stripeSecondary,
+        base: 4.9,
+        height: 5.7,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          orientedBoxRing(
+            sample.x,
+            sample.y,
+            sample.bearingDeg,
+            carLengthM,
+            carWidthM * 1.01
+          ),
+        ],
+      },
+    });
+
+    // 4. Textured passenger window & sliding door cabin belt (covered cleanly by roof above!)
+    windowFeatures.push({
+      type: 'Feature',
+      properties: {
+        role: 'windows',
+        textureId: stock.textureId,
+        base: 5.7,
+        height: 9.7,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          orientedBoxRing(
+            sample.x,
+            sample.y,
+            sample.bearingDeg,
+            carLengthM * 0.99,
+            carWidthM * 0.99
+          ),
+        ],
+      },
+    });
+
+    // 5. Sleek metallic silver/white upper roof shell (caps the textured window box cleanly!)
     carriageFeatures.push({
       type: 'Feature',
       properties: {
         role: 'roof',
-        height: 17.5,
-        base: 14,
+        color: stock.roofColor,
+        base: 9.7,
+        height: 11.1,
       },
-      geometry: { type: 'Polygon', coordinates: [roofRing] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          orientedBoxRing(
+            sample.x,
+            sample.y,
+            sample.bearingDeg,
+            carLengthM * 0.98,
+            carWidthM * 0.96
+          ),
+        ],
+      },
     });
+
+    // 6. Twin rooftop HVAC air-conditioning pods per carriage
+    for (const podSign of [-1, 1]) {
+      const podShift = podSign * (carLengthM * 0.25);
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'hvac',
+          color: stock.hvacColor,
+          base: 11.1,
+          height: 12.2,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              sample.x + fx * podShift,
+              sample.y + fy * podShift,
+              sample.bearingDeg,
+              carLengthM * 0.27,
+              carWidthM * 0.62
+            ),
+          ],
+        },
+      });
+    }
+
+    // 7. Inter-car articulated dark rubber gangway bellows
+    if (c < carCount - 1) {
+      const gangSample = sampleWithOffset(
+        route,
+        segmentIndex,
+        s,
+        offset - carSpacingM * 0.5
+      );
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'gangway',
+          color: '#334155',
+          base: 2.8,
+          height: 10.2,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              gangSample.x,
+              gangSample.y,
+              gangSample.bearingDeg,
+              2.6,
+              carWidthM * 0.78
+            ),
+          ],
+        },
+      });
+    }
+
+    // 8. Front driverless cab black windshield + twin LED headlights on Car 0
+    if (c === 0) {
+      const noseShift = carLengthM * 0.505;
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'windshield',
+          color: '#090e1a',
+          base: 5.5,
+          height: 9.8,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              sample.x + fx * noseShift,
+              sample.y + fy * noseShift,
+              sample.bearingDeg,
+              1.1,
+              carWidthM * 0.86
+            ),
+          ],
+        },
+      });
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'headlight-lamp',
+          color: '#fef9c3',
+          base: 3.5,
+          height: 4.8,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              sample.x + fx * (noseShift + 0.2),
+              sample.y + fy * (noseShift + 0.2),
+              sample.bearingDeg,
+              0.8,
+              carWidthM * 0.82
+            ),
+          ],
+        },
+      });
+    }
+
+    // 9. Rear cab windshield + glowing red LED taillights on tail carriage
+    if (c === carCount - 1) {
+      const tailShift = -carLengthM * 0.505;
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'windshield',
+          color: '#090e1a',
+          base: 5.5,
+          height: 9.8,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              sample.x + fx * tailShift,
+              sample.y + fy * tailShift,
+              sample.bearingDeg,
+              1.1,
+              carWidthM * 0.86
+            ),
+          ],
+        },
+      });
+      carriageFeatures.push({
+        type: 'Feature',
+        properties: {
+          role: 'taillight-lamp',
+          color: '#ef4444',
+          base: 3.5,
+          height: 4.8,
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            orientedBoxRing(
+              sample.x + fx * (tailShift - 0.2),
+              sample.y + fy * (tailShift - 0.2),
+              sample.bearingDeg,
+              0.8,
+              carWidthM * 0.82
+            ),
+          ],
+        },
+      });
+    }
   }
 
   // Headlight beam stretching ahead of the lead car (scales gently with speed)
   const lead = sampleWithOffset(route, segmentIndex, s, 0);
-  const beamLen = 45 + Math.min(75, speedMps * 3.5);
+  const beamLen = 40 + Math.min(72, speedMps * 3.3);
   const rad = (lead.bearingDeg * Math.PI) / 180;
   const fx = Math.sin(rad);
   const fy = Math.cos(rad);
@@ -500,10 +838,10 @@ export function buildTrainRenderGeoJSON(
   const tipY = noseY + fy * beamLen;
 
   const beamCoords: [number, number][] = [
-    localXYToLngLat(noseX - rx * 3.0, noseY - ry * 3.0),
-    localXYToLngLat(noseX + rx * 3.0, noseY + ry * 3.0),
-    localXYToLngLat(tipX + rx * 18, tipY + ry * 18),
-    localXYToLngLat(tipX - rx * 18, tipY - ry * 18),
+    localXYToLngLat(noseX - rx * 2.8, noseY - ry * 2.8),
+    localXYToLngLat(noseX + rx * 2.8, noseY + ry * 2.8),
+    localXYToLngLat(tipX + rx * 16, tipY + ry * 16),
+    localXYToLngLat(tipX - rx * 16, tipY - ry * 16),
   ];
   beamCoords.push(beamCoords[0]);
 
@@ -518,16 +856,16 @@ export function buildTrainRenderGeoJSON(
     ],
   };
 
-  // Vertical X-ray surface locator spire + surface radar ring
+  // Slender translucent X-ray surface locator spire + ground radar halo
   const beacon: GeoJSON.FeatureCollection = {
     type: 'FeatureCollection',
     features: [
       {
         type: 'Feature',
-        properties: { role: 'spire', base: 18, height: 145 },
+        properties: { role: 'spire', base: 13, height: 115 },
         geometry: {
           type: 'Polygon',
-          coordinates: [circlePolygonRing(lead.x, lead.y, 3.8, 8)],
+          coordinates: [circlePolygonRing(lead.x, lead.y, 2.2, 8)],
         },
       },
       {
@@ -588,6 +926,7 @@ export function buildTrainRenderGeoJSON(
 
   return {
     carriages: { type: 'FeatureCollection', features: carriageFeatures },
+    carriageWindows: { type: 'FeatureCollection', features: windowFeatures },
     headlight,
     beacon,
     activeSegment,

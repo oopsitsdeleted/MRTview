@@ -18,13 +18,14 @@ import {
   Sun,
   Vibrate,
 } from 'lucide-react';
-import type { CameraMode } from '../map/MRTMapView';
+import type { CameraDirectorStatus, CameraMode } from '../map/MRTMapView';
 import type { MapProvider, VisualTheme } from '../map/styles';
 import type {
   DeviceSensorStatus,
   FusionSnapshot,
 } from '../sensors/types';
 import type { OverheadLandmarkResult } from '../services/onemap';
+import { getRollingStockForLine } from '../track/spline';
 import type { TrackPose } from '../track/types';
 
 export type TrackingMode = 'simulator' | 'live';
@@ -37,6 +38,7 @@ interface GameHudProps {
   theme: VisualTheme;
   mapProvider: MapProvider;
   cameraMode: CameraMode;
+  cameraStatus: CameraDirectorStatus;
   simPlaying: boolean;
   simTimeScale: number;
   sensorStatus: DeviceSensorStatus;
@@ -70,6 +72,7 @@ export function GameHud({
   theme,
   mapProvider,
   cameraMode,
+  cameraStatus,
   simPlaying,
   simTimeScale,
   sensorStatus,
@@ -119,6 +122,8 @@ export function GameHud({
       ? 'OneMap HD'
       : '3D Vector';
 
+  const rollingStock = getRollingStockForLine(pose.lineId);
+
   return (
     <div className="hud-layer">
       {/* TOP ROW */}
@@ -128,9 +133,10 @@ export function GameHud({
             <span
               className="line-badge"
               style={{ backgroundColor: pose.lineColor }}
+              title={`${rollingStock.model} (${rollingStock.carCount}-car trainset)`}
             >
               <Route size={12} />
-              {pose.lineId}
+              {pose.lineId} · {rollingStock.carCount}C
             </span>
             <span className={`mode-chip ${mode === 'live' ? 'live' : ''}`}>
               {mode === 'live' ? (
@@ -282,6 +288,15 @@ export function GameHud({
               {snapshot.handJitterGated && (
                 <span className="sub-pill jitter">JITTER GATED</span>
               )}
+              {cameraMode !== 'free' &&
+                cameraMode !== 'isometric' &&
+                cameraStatus.avoidingBuilding && (
+                  <span className="sub-pill curve">
+                    {cameraStatus.trainUnderBuilding
+                      ? `UNDER BLDG · ${cameraStatus.sideOffsetDeg >= 0 ? '+' : ''}${Math.round(cameraStatus.sideOffsetDeg)}°`
+                      : `ORBIT ${cameraStatus.sideOffsetDeg >= 0 ? '+' : ''}${Math.round(cameraStatus.sideOffsetDeg)}°`}
+                  </span>
+                )}
             </div>
           </div>
 
