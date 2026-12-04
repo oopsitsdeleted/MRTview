@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'mrtview-static-v2';
-const TILE_CACHE = 'mrtview-tiles-v2';
+const STATIC_CACHE = 'mrtview-static-v3';
+const TILE_CACHE = 'mrtview-tiles-v3';
 const MAX_TILE_ENTRIES = 400;
 
 self.addEventListener('install', (event) => {
@@ -9,7 +9,7 @@ self.addEventListener('install', (event) => {
       .open(STATIC_CACHE)
       .then((cache) =>
         cache
-          .addAll(['./', './index.html', './manifest.json', './icon.svg'])
+          .addAll(['./', './index.html', './tester.html', './manifest.json', './icon.svg'])
           .catch(() => {})
       )
   );

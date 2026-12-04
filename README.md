@@ -125,6 +125,21 @@ General smartphone dead-reckoning drifts hundreds of meters in under a minute be
 - **Hold the phone reasonably steady** during the first 2 seconds of departure (any viewing angle works).
 - **One-tap live rescues:** Use **Hold** during unscheduled mid-tunnel signal stops, **Snap Next** if drift builds on a long hop (e.g. Bishan → Ang Mo Kio), or **Recal Axis** if you turn your body/seat.
 
+### IRL IMU Field Tester
+A dedicated, lightweight, mobile-first raw sensor + ground-truth logger lives at **[`./tester.html`](https://oopsitsdeleted.github.io/MRTview/tester.html)** (locally `http://localhost:5173/tester.html`, or via the **IMU** drawer → *IRL Field Tester*). It loads with **zero MapLibre or Three.js overhead** so 60 Hz phone sensor timing and battery stay rock-solid underground.
+
+- **What gets logged (`mrtview-imu-log-v1` compact JSON):**
+  - **Raw phone sensors:** `DeviceMotionEvent.acceleration` (linear), `accelerationIncludingGravity`, raw `rotationRate` (°/s before rad conversion), `DeviceOrientationEvent` (`alpha`/`beta`/`gamma`, `absolute`), compass heading, `interval` ms, and `screen.orientation.angle`.
+  - **Live app fusion state:** parallel `RailFusionEngine` segment index, arc-length `s`, speed, raw & filtered forward acceleration, MEMS bias, rail-rumble RMS, forward-axis lock angle, phase, and outlier/curve flags.
+  - **One-thumb ground-truth markers:** `DOORS_CLOSED`, `DEPART`, `CRUISE`, `BRAKE_START`, `ARRIVE_STATION` (auto-advances station leg with instant Undo & `Fix Stn`), `SIGNAL_STOP` / `SIGNAL_RESUME`, `PHONE_MOVED`, and inline `NOTE` entries.
+  - **Optional viaduct GPS reference:** logged separately in `gps[]` for above-ground calibration and **never** fed into IMU fusion.
+  - **Crash-safe persistence & 1-tap export:** auto-checkpoints every 5 s (and on tab hide / `pagehide`) to IndexedDB; includes a **Desktop Sim Demo** mode and exports JSON, CSV, text summary, or native mobile Web Share (`navigator.share`).
+- **Offline replay & diagnostics CLI:**
+  ```bash
+  node scripts/replay-imu-log.mjs <path-to-log.json>
+  ```
+  Prints sample-rate/dropout stats, gravity magnitude & tilt drift, per-leg distance vs `RailFusionEngine` error between `DEPART → BRAKE_START → ARRIVE_STATION` markers, phase-by-phase acceleration summaries, and automated root-cause flags.
+
 ---
 
 ## Project Structure
@@ -132,15 +147,17 @@ General smartphone dead-reckoning drifts hundreds of meters in under a minute be
 ```text
 MRTview/
 ├── .github/workflows/deploy.yml      # Automated GitHub Pages CI/CD (test -> build -> deploy)
+├── tester.html                       # Dedicated lightweight mobile IRL IMU Field Tester entry
 ├── public/
 │   ├── manifest.json                 # Installable PWA manifest
-│   ├── sw.js                         # Offline tile-caching Service Worker
+│   ├── sw.js                         # Offline tile-caching Service Worker (precaches tester.html)
 │   └── models/mrt-*-{cab,mid}-v4.glb # 10 authentic 1:1 per-line Blender glTF 2.0 3D MRT models
 ├── scripts/
 │   ├── export-blender-trains.py      # Sequential Blender CLI orchestrator for all 5 v4 fleets
 │   ├── models/build_*.py             # 5 standalone SGTrains-accurate 1:1 Blender model builders
 │   ├── fetch-mrt-tracks.mjs          # Ordered OSM Overpass `route=subway` track builder (169/169 segs)
-│   └── sanitize-mrt-tracks.mjs       # Junction & platform-snap kink sanitizer (< 12 deg max turn)
+│   ├── sanitize-mrt-tracks.mjs       # Junction & platform-snap kink sanitizer (< 12 deg max turn)
+│   └── replay-imu-log.mjs            # Zero-dependency offline IMU log replay & diagnostics CLI
 └── src/
     ├── data/
     │   ├── mrt-network.json          # Complete 2026 SG MRT splines (8 lines, 169 OSM curved segments)
@@ -171,6 +188,12 @@ MRTview/
     │   ├── cameraDirector.ts         # Super-low Road-Hugging Street 3D camera + selective X-ray glass
     │   ├── MRTMapView.tsx            # 60 FPS WebGL 2 MapLibre 3D viewer
     │   └── __tests__/cameraDirector.test.ts
+    ├── tester/
+    │   ├── types.ts                  # mrtview-imu-log-v1 compact 26-column schema & readout types
+    │   ├── storage.ts                # IndexedDB crash-safe session store (with Node fallback)
+    │   ├── recorder.ts               # 60 Hz raw IMU + parallel RailFusionEngine + Sim Demo logger
+    │   ├── TesterApp.tsx             # Mobile-first one-thumb ground-truth pad, sparkline & exporter
+    │   └── __tests__/recorder.test.ts
     └── components/
         ├── LaunchGuideModal.tsx      # Single-page first-launch guide, 1-shot GPS picker & lockout UI
         ├── GameHud.tsx               # Speedometer, ROAD CAM badge, G-meter & cross-line Jump Stn

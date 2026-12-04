@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Activity, ExternalLink, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { GroundTruthState } from '../sensors/simulator';
 import type {
@@ -239,6 +239,32 @@ export function SensorDebugDrawer({
           </div>
         </div>
       </div>
+
+      {/* DEDICATED LIGHTWEIGHT IRL IMU FIELD TESTER */}
+      <a
+        href="./tester.html"
+        className="hud-btn"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
+          marginBottom: 12,
+          padding: '8px 11px',
+          textDecoration: 'none',
+          fontSize: 12,
+          fontWeight: 600,
+          borderColor: 'rgba(56, 189, 248, 0.38)',
+          background: 'rgba(56, 189, 248, 0.1)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+          <Activity size={14} style={{ color: 'var(--accent)' }} />
+          IRL Field Tester (Record Raw IMU)
+        </span>
+        <ExternalLink size={12} style={{ opacity: 0.72 }} />
+      </a>
 
       {/* SIMULATOR PHONE ORIENTATION STRESS CONTROLS */}
       {mode === 'simulator' && (
