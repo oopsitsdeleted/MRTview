@@ -23,6 +23,11 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
   </tr>
 </table>
 
+### Rounded Miniature Scale 3D Rolling Stock Fleet (All 5 Singapore MRT Trainsets)
+
+<img src="docs/screenshots/train-fleet.png" alt="MRTview 3D Miniature Fleet — R151, C951, C851E (CCL), C851E (NEL with pantograph), and 5-door CT251" width="100%" />
+<sub>From left to right: <b>Alstom Movia R151</b> (NSL/EWL/CGL), <b>Bombardier MOVIA C951</b> (DTL), <b>Alstom Metropolis C851E</b> (CCL/CCE), <b>Alstom Metropolis C851E</b> (NEL with roof pantograph), and <b>Kawasaki-CRRC CT251</b> (TEL, 5 doors/side).</sub>
+
 ### Free Zero-API-Key `Satellite AR` + `ROAD CAM` (Three.js Blender `.glb` Rolling Stock)
 
 <table>
@@ -53,12 +58,12 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 - Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
 
 ### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` Across All Modes)
-- Custom per-line 3D models exported from Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 enhanced Z-up glTF 2.0 `.glb` cab + intermediate models with dark steel bogies, rubber inter-car gangways, metallic roof trim, matte charcoal HVAC roofs, and glowing headlights) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
-  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-cab.glb` + `mrt-r151-mid.glb` — white body, red & green twin stripes)
-  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-cab.glb` + `mrt-c951-mid.glb` — white body, dark blue & cyan livery)
-  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-cab.glb` + `mrt-c851e-ccl-mid.glb` — white, black & amber-yellow)
-  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-cab.glb` + `mrt-c851e-nel-mid.glb` — white, black & purple)
-  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-cab.glb` + `mrt-t251-mid.glb` — white, black & TEL brown)
+- Detailed, smoothly rounded miniature-scale 3D models generated in Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models featuring arched barrel roofs, aerodynamic raked noses, louvered chamfered HVAC pods, wipers, amber LED destination headers, flush sliding doors, pleated accordion gangways, wheeled bogies, underbody inverters & Scharfenberg couplers) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
+  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-{cab,mid}-v2.glb` — white body, green & red twin stripes, graphite barrel roof, silver louvered HVAC pods)
+  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-{cab,mid}-v2.glb` — pearl-white body, cyan & dark-blue stripes, 3 HVAC pods, boomerang LED headlights)
+  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-{cab,mid}-v2.glb` — rounded bubble nose, marigold-amber apron & white beltline pinstripe)
+  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-{cab,mid}-v2.glb` — royal purple apron, thin crimson SBS pinstripe & overhead roof pantograph on mid cars)
+  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-{cab,mid}-v2.glb` — saddle-brown & gold twin stripes, authentic 5 double sliding doors per side)
 
 ### 4. Complete 2026 Singapore MRT Network (169 / 169 Real Curved OSM Tracks)
 - **All 8 MRT lines/branches (excluding LRT):**

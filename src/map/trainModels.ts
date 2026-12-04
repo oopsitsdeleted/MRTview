@@ -5,19 +5,19 @@ export function getBlenderModelFilesForLine(lineId: string): {
 } {
   switch (lineId) {
     case 'DTL':
-      return { cab: 'mrt-c951-cab.glb', mid: 'mrt-c951-mid.glb' };
+      return { cab: 'mrt-c951-cab-v2.glb', mid: 'mrt-c951-mid-v2.glb' };
     case 'CCL':
     case 'CCE':
-      return { cab: 'mrt-c851e-ccl-cab.glb', mid: 'mrt-c851e-ccl-mid.glb' };
+      return { cab: 'mrt-c851e-ccl-cab-v2.glb', mid: 'mrt-c851e-ccl-mid-v2.glb' };
     case 'NEL':
-      return { cab: 'mrt-c851e-nel-cab.glb', mid: 'mrt-c851e-nel-mid.glb' };
+      return { cab: 'mrt-c851e-nel-cab-v2.glb', mid: 'mrt-c851e-nel-mid-v2.glb' };
     case 'TEL':
-      return { cab: 'mrt-t251-cab.glb', mid: 'mrt-t251-mid.glb' };
+      return { cab: 'mrt-t251-cab-v2.glb', mid: 'mrt-t251-mid-v2.glb' };
     case 'NSL':
     case 'EWL':
     case 'CGL':
     default:
-      return { cab: 'mrt-r151-cab.glb', mid: 'mrt-r151-mid.glb' };
+      return { cab: 'mrt-r151-cab-v2.glb', mid: 'mrt-r151-mid-v2.glb' };
   }
 }
 
