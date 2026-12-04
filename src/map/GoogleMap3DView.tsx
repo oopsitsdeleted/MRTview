@@ -21,7 +21,12 @@ import {
   type GoogleMaps3DLibrary,
 } from './google3d';
 import type { CameraMode, LiveMotionState } from './MRTMapView';
-import { getAbsoluteModelUrl, getBlenderModelFilesForLine } from './trainModels';
+import {
+  computeGoogle3DCarHeading,
+  computeGoogle3DRailAltitudeM,
+  getAbsoluteModelUrl,
+  getBlenderModelFilesForLine,
+} from './trainModels';
 
 interface GoogleMap3DViewProps {
   route: ActiveRoute;
@@ -211,13 +216,24 @@ export function GoogleMap3DView({
 
     const fullCoords: Array<{ lat: number; lng: number; altitude: number }> = [];
     for (const seg of route.segments) {
+      const denom = Math.max(1, seg.coordinates.length - 1);
       for (let i = 0; i < seg.coordinates.length; i++) {
         if (fullCoords.length > 0 && i === 0) continue;
         const [lng, lat] = seg.coordinates[i];
+        const frac = i / denom;
+        const vDepthM =
+          seg.fromStation.depthM +
+          (seg.toStation.depthM - seg.fromStation.depthM) * frac;
         fullCoords.push({
           lat,
           lng,
-          altitude: seg.underground ? 2.4 : 9.4,
+          altitude: computeGoogle3DRailAltitudeM(
+            route.line.id,
+            lat,
+            lng,
+            seg.underground ? Math.max(vDepthM, 0) : 0,
+            'track'
+          ),
         });
       }
     }
@@ -225,7 +241,7 @@ export function GoogleMap3DView({
     if (fullCoords.length >= 2) {
       const trackLine = new lib.Polyline3DElement({
         strokeColor: route.line.color,
-        strokeWidth: 8,
+        strokeWidth: 6.5,
         altitudeMode: 'RELATIVE_TO_GROUND',
         drawsOccludedSegments: true,
       });
@@ -294,12 +310,11 @@ export function GoogleMap3DView({
           const cabUrl = getAbsoluteModelUrl(modelFiles.cab);
           const midUrl = getAbsoluteModelUrl(modelFiles.mid);
 
-          // Strictly use `RELATIVE_TO_GROUND` (bare earth DTM) so carriages NEVER jump up
-          // onto tree canopies or building rooftops when passing through parks or HDB estates!
-          // Smoothly align with track polyline height (2.8 m street/ground, 9.8 m elevated viaduct).
-          const isElevated = pose.depthM === 0;
+          // Strictly use `RELATIVE_TO_GROUND` (bare earth DTM) with per-car hill-tunnel
+          // & smooth portal clearance so carriages ride dead-on viaducts, drive straight
+          // into Bukit Batok Hill tunnel (never flying over hilltop trees!), and never
+          // hop onto tree canopies or building rooftops.
           const altMode = 'RELATIVE_TO_GROUND';
-          const baseAltM = isElevated ? 9.8 : 2.8;
 
           while (trainModelNodesRef.current.length > cars.length) {
             trainModelNodesRef.current.pop()?.el.remove();
@@ -308,16 +323,24 @@ export function GoogleMap3DView({
           for (let i = 0; i < cars.length; i++) {
             const car = cars[i];
             const desiredSrc = car.isLead || car.isTail ? cabUrl : midUrl;
-            const carHeading = car.isTail
-              ? (car.bearingDeg + 180) % 360
-              : car.bearingDeg;
+            const carHeading = computeGoogle3DCarHeading(
+              car.bearingDeg,
+              car.isTail
+            );
+            const carAltM = computeGoogle3DRailAltitudeM(
+              activeRoute.line.id,
+              car.lat,
+              car.lng,
+              pose.depthM,
+              'train'
+            );
 
             let entry = trainModelNodesRef.current[i];
             if (!entry || entry.src !== desiredSrc || entry.altMode !== altMode) {
               entry?.el.remove();
               const el = new ModelCtor({
                 src: desiredSrc,
-                position: { lat: car.lat, lng: car.lng, altitude: baseAltM },
+                position: { lat: car.lat, lng: car.lng, altitude: carAltM },
                 orientation: { heading: carHeading, tilt: 0, roll: 0 },
                 scale: 1.02,
                 altitudeMode: altMode,
@@ -329,7 +352,7 @@ export function GoogleMap3DView({
               entry.el.position = {
                 lat: car.lat,
                 lng: car.lng,
-                altitude: baseAltM,
+                altitude: carAltM,
               };
               entry.el.orientation = {
                 heading: carHeading,

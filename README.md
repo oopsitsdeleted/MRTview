@@ -175,7 +175,7 @@ MRTview/
 npm install
 npm run dev                     # Local dev server at http://localhost:5173/
 npm run dev:https               # HTTPS LAN dev server for live iPhone/Android IMU sensors
-npm test                        # Run Vitest suite (24 tests across 5 suites)
+npm test                        # Run Vitest suite (27 tests across 6 suites)
 npm run build                   # TypeScript check + GitHub Pages production bundle (base: /MRTview/)
 
 # Optional data/asset regeneration scripts:
