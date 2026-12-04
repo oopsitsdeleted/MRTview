@@ -7,12 +7,12 @@ import {
 
 describe('Blender GLB model mapping & Google Real 3D orientation/elevation helpers', () => {
   it('maps each MRT line to its personalized cab & mid GLB files', () => {
-    expect(getBlenderModelFilesForLine('NSL').cab).toBe('mrt-r151-cab-v2.glb');
-    expect(getBlenderModelFilesForLine('EWL').cab).toBe('mrt-r151-cab-v2.glb');
-    expect(getBlenderModelFilesForLine('DTL').cab).toBe('mrt-c951-cab-v2.glb');
-    expect(getBlenderModelFilesForLine('CCL').cab).toBe('mrt-c851e-ccl-cab-v2.glb');
-    expect(getBlenderModelFilesForLine('NEL').cab).toBe('mrt-c851e-nel-cab-v2.glb');
-    expect(getBlenderModelFilesForLine('TEL').cab).toBe('mrt-t251-cab-v2.glb');
+    expect(getBlenderModelFilesForLine('NSL').cab).toBe('mrt-r151-cab-v3.glb');
+    expect(getBlenderModelFilesForLine('EWL').cab).toBe('mrt-r151-cab-v3.glb');
+    expect(getBlenderModelFilesForLine('DTL').cab).toBe('mrt-c951-cab-v3.glb');
+    expect(getBlenderModelFilesForLine('CCL').cab).toBe('mrt-c851e-ccl-cab-v3.glb');
+    expect(getBlenderModelFilesForLine('NEL').cab).toBe('mrt-c851e-nel-cab-v3.glb');
+    expect(getBlenderModelFilesForLine('TEL').cab).toBe('mrt-t251-cab-v3.glb');
   });
 
   it('offsets Google Model3DElement headings by +180 deg so -Y cab noses face outward on both lead and tail cars', () => {

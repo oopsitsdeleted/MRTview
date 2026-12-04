@@ -342,7 +342,7 @@ export function GoogleMap3DView({
                 src: desiredSrc,
                 position: { lat: car.lat, lng: car.lng, altitude: carAltM },
                 orientation: { heading: carHeading, tilt: 0, roll: 0 },
-                scale: 1.02,
+                scale: 1.0,
                 altitudeMode: altMode,
               });
               mapEl.append(el);

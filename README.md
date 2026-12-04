@@ -59,11 +59,11 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 
 ### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` Across All Modes)
 - Detailed, smoothly rounded miniature-scale 3D models generated in Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models featuring arched barrel roofs, aerodynamic raked noses, louvered chamfered HVAC pods, wipers, amber LED destination headers, flush sliding doors, pleated accordion gangways, wheeled bogies, underbody inverters & Scharfenberg couplers) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
-  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-{cab,mid}-v2.glb` — white body, green & red twin stripes, graphite barrel roof, silver louvered HVAC pods)
-  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-{cab,mid}-v2.glb` — pearl-white body, cyan & dark-blue stripes, 3 HVAC pods, boomerang LED headlights)
-  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-{cab,mid}-v2.glb` — rounded bubble nose, marigold-amber apron & white beltline pinstripe)
-  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-{cab,mid}-v2.glb` — royal purple apron, thin crimson SBS pinstripe & overhead roof pantograph on mid cars)
-  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-{cab,mid}-v2.glb` — saddle-brown & gold twin stripes, authentic 5 double sliding doors per side)
+  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.86 m`, white body, green & red twin stripes, graphite barrel roof)
+  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.68 m`, 3-car `70.10 m`, cyan & dark-blue stripes, 3 HVAC pods, boomerang LED headlights)
+  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 3-car `70.10 m`, marigold-amber apron & white pinstripe)
+  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.50 m`, royal purple apron, thin crimson pinstripe & overhead roof pantograph)
+  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.68 m`, 4-car `92.90 m`, saddle-brown & gold twin stripes, 5 double doors/side)
 
 ### 4. Complete 2026 Singapore MRT Network (169 / 169 Real Curved OSM Tracks)
 - **All 8 MRT lines/branches (excluding LRT):**
@@ -73,7 +73,7 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
   - **CCL** (Full 30-station closed 2026 **CCL6** orbital loop incl. Keppel, Cantonment & Prince Edward Rd) + **CCE** (Dhoby Ghaut Branch)
   - **NEL** (NE1 HarbourFront – NE18 Punggol Coast)
   - **TEL** (TE1 Woodlands North – TE29 Bayshore)
-- **Zero point-to-point fallbacks & zero station switchbacks:** [scripts/fetch-mrt-tracks.mjs](scripts/fetch-mrt-tracks.mjs) and [scripts/sanitize-mrt-tracks.mjs](scripts/sanitize-mrt-tracks.mjs) stitch ordered single-track OpenStreetMap `relation["route"="subway"]` centerlines and eliminate platform-snap spikes (`< 12°` max internal turn, `< 2°` max junction angle across all 169 segments).
+- **Zero point-to-point fallbacks, zero side-switching, & authentic left-hand running:** [scripts/fetch-mrt-tracks.mjs](scripts/fetch-mrt-tracks.mjs), [scripts/sync-osm-viaducts.mjs](scripts/sync-osm-viaducts.mjs), and [scripts/sanitize-mrt-tracks.mjs](scripts/sanitize-mrt-tracks.mjs) slice EWL, NSL, and CGL directly from continuous zero-gap official OpenStreetMap directional `route=subway` relations (including separate `reverseCoordinates` for authentic Singapore left-hand running on both viaduct rails — zero mid-viaduct side switches!).
 
 ### 5. Single-Page Launch Guide, 1-Shot Location Picker & Mid-Tunnel Lockout
 - On first launch (or anytime via **? Start**), a single-page quick-start dialog shows 3-step instructions, a **Detect Nearby MRT (1-Shot Location)** button that collects inverse-variance weighted location samples for ~2.5 s and immediately stops watching geolocation (zero GPS during the ride), nearby station quick-picks, automatic **Interchange Line pills** (e.g., Bishan `NSL`/`CCL`; Marina Bay `NSL`/`CCL`/`TEL`), and direction selection.
@@ -180,7 +180,7 @@ MRTview/
 npm install
 npm run dev                     # Local dev server at http://localhost:5173/
 npm run dev:https               # HTTPS LAN dev server for live iPhone/Android IMU sensors
-npm test                        # Run Vitest suite (27 tests across 6 suites)
+npm test                        # Run Vitest suite (28 tests across 6 suites)
 npm run build                   # TypeScript check + GitHub Pages production bundle (base: /MRTview/)
 
 # Optional data/asset regeneration scripts:

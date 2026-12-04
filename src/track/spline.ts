@@ -241,7 +241,9 @@ export function buildActiveRoute(
         const raw = line.segments[segIdx];
         const fromSt = stationMap.get(raw.toCode)!;
         const toSt = stationMap.get(raw.fromCode)!;
-        const revCoords = [...raw.coordinates].reverse();
+        const revCoords = raw.reverseCoordinates
+          ? [...raw.reverseCoordinates]
+          : [...raw.coordinates].reverse();
         compiled.push(
           compileSegment(
             `${raw.id}:rev`,
@@ -267,7 +269,9 @@ export function buildActiveRoute(
       const raw = line.segments[i];
       const fromSt = stationMap.get(raw.toCode)!;
       const toSt = stationMap.get(raw.fromCode)!;
-      const revCoords = [...raw.coordinates].reverse();
+      const revCoords = raw.reverseCoordinates
+        ? [...raw.reverseCoordinates]
+        : [...raw.coordinates].reverse();
       compiled.push(
         compileSegment(
           `${raw.id}:rev`,
@@ -460,8 +464,14 @@ function circlePolygonRing(
 export interface RollingStockSpec {
   model: string;
   carCount: number;
+  /** Exact real-world driving cab end-car length over couplers/gangway (meters) */
+  cabLengthM: number;
+  /** Exact real-world intermediate car length over gangways (meters) */
   carLengthM: number;
+  /** Exact real-world carbody width (3.20 m standard across SG MRT lines) */
   carWidthM: number;
+  /** Exact real-world rail-to-HVAC crown height (meters) */
+  carHeightM: number;
   bodyColor: string;
   stripePrimary: string;
   stripeSecondary: string;
@@ -470,14 +480,16 @@ export interface RollingStockSpec {
   textureId: string;
 }
 
-/** Personalized per-line Singapore MRT rolling stock matching the custom Blender models */
+/** Exact real-life 1:1 LTA / manufacturer dimensions for all Singapore MRT rolling stock */
 export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
-  // Bombardier MOVIA C951 (white body, dark blue & cyan stripes, sky-blue glass)
+  // Bombardier MOVIA C951 (3-car = 70.10 m, 3.20 m wide, 3.68 m tall)
   DTL: {
     model: 'Bombardier MOVIA C951',
     carCount: 3,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.65,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.68,
     bodyColor: '#eef2f6',
     stripePrimary: '#1d3b8a',
     stripeSecondary: '#38bdf8',
@@ -485,12 +497,14 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-DTL',
   },
-  // Alstom Metropolis C851E Circle Line (white body, black window frame & SMRT yellow-amber)
+  // Alstom Metropolis C851E Circle Line (3-car = 70.10 m, 3.20 m wide, 3.70 m tall)
   CCL: {
     model: 'Alstom Metropolis C851E (CCL)',
     carCount: 3,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.65,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#f59e0b',
     stripeSecondary: '#171a1f',
@@ -498,12 +512,14 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-CCL',
   },
-  // Kawasaki-CRRC CT251 (white body, TEL brown & black trim)
+  // Kawasaki-CRRC CT251 (4-car = 92.90 m, 3.20 m wide, 3.68 m tall, 5 doors/side)
   TEL: {
     model: 'Kawasaki-CRRC CT251',
     carCount: 4,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.65,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.68,
     bodyColor: '#eef2f6',
     stripePrimary: '#78350f',
     stripeSecondary: '#171a1f',
@@ -511,12 +527,14 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-TEL',
   },
-  // Alstom Metropolis C851E North East Line (white body, black window frame & NEL purple)
+  // Alstom Metropolis C851E North East Line (6-car = 138.50 m, 3.20 m wide, 3.70 m tall + pantograph)
   NEL: {
     model: 'Alstom Metropolis C851E (NEL)',
     carCount: 6,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.65,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#9333ea',
     stripeSecondary: '#171a1f',
@@ -524,12 +542,14 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-NEL',
   },
-  // Alstom Movia R151 (white body, R151 crimson red & green twin stripes)
+  // Alstom Movia R151 (6-car = 138.86 m, 3.20 m wide, 3.70 m tall)
   NSL: {
     model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.83,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#dc2626',
     stripeSecondary: '#16a34a',
@@ -537,12 +557,14 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
     hvacColor: '#cbd5e1',
     textureId: 'train-side-NSL',
   },
-  // Alstom Movia R151 (shared NSL/EWL rolling stock: white + green & red stripes)
+  // Alstom Movia R151 (shared NSL/EWL rolling stock: 6-car = 138.86 m, 3.20 m wide, 3.70 m tall)
   EWL: {
     model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.83,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#16a34a',
     stripeSecondary: '#dc2626',
@@ -553,8 +575,10 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
   CGL: {
     model: 'Alstom Movia R151',
     carCount: 6,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.83,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#16a34a',
     stripeSecondary: '#dc2626',
@@ -565,8 +589,10 @@ export const MRT_ROLLING_STOCK: Record<string, RollingStockSpec> = {
   CCE: {
     model: 'Alstom Metropolis C851E (CCL)',
     carCount: 3,
-    carLengthM: 21.6,
-    carWidthM: 4.8,
+    cabLengthM: 23.65,
+    carLengthM: 22.8,
+    carWidthM: 3.2,
+    carHeightM: 3.7,
     bodyColor: '#eef2f6',
     stripePrimary: '#f59e0b',
     stripeSecondary: '#171a1f',
@@ -585,27 +611,41 @@ export interface TrainCarPose3D {
   ring: [number, number][];
 }
 
-/** Sample exact articulated carriage poses centered symmetrically on `s` along the curved track */
+/** Exact per-car center offsets along the track (meters, +forward, symmetrically centered on `s`) */
+export function computeTrainCarCenterOffsets(stock: RollingStockSpec): {
+  offsets: number[];
+  lengths: number[];
+  totalLengthM: number;
+} {
+  const lengths: number[] = [];
+  let totalLengthM = 0;
+  for (let c = 0; c < stock.carCount; c++) {
+    const isEnd = c === 0 || c === stock.carCount - 1;
+    const len = isEnd ? stock.cabLengthM : stock.carLengthM;
+    lengths.push(len);
+    totalLengthM += len;
+  }
+  const offsets: number[] = [];
+  let cursorFromFront = totalLengthM * 0.5;
+  for (let c = 0; c < stock.carCount; c++) {
+    offsets.push(cursorFromFront - lengths[c] * 0.5);
+    cursorFromFront -= lengths[c];
+  }
+  return { offsets, lengths, totalLengthM };
+}
+
+/** Sample exact 1:1 articulated carriage poses centered symmetrically on `s` along the curved track */
 export function sampleTrainCarPoses(
   route: ActiveRoute,
   segmentIndex: number,
   s: number
 ): TrainCarPose3D[] {
   const stock = getRollingStockForLine(route.line.id);
-  // Matches 21.4 m Blender GLB * 1.02 scale (~21.8 m body) with inter-car rubber gangway bellows kissing cleanly.
-  // Centered symmetrically around `s` so when the train docks at a station (s = 0 or s = lengthM),
-  // the exact midpoint of the train sits directly over the station platform marker!
-  const carSpacingM = 22.3;
-  const halfSpanM = ((stock.carCount - 1) * 0.5) * carSpacingM;
+  const { offsets, lengths } = computeTrainCarCenterOffsets(stock);
   const out: TrainCarPose3D[] = [];
 
   for (let c = 0; c < stock.carCount; c++) {
-    const sample = sampleWithOffset(
-      route,
-      segmentIndex,
-      s,
-      halfSpanM - c * carSpacingM
-    );
+    const sample = sampleWithOffset(route, segmentIndex, s, offsets[c]);
     out.push({
       lng: sample.lng,
       lat: sample.lat,
@@ -616,7 +656,7 @@ export function sampleTrainCarPoses(
         sample.x,
         sample.y,
         sample.bearingDeg,
-        stock.carLengthM,
+        lengths[c],
         stock.carWidthM
       ),
     });
@@ -995,8 +1035,9 @@ export function buildTrainRenderGeoJSON(
     }
   }
 
-  // Headlight beam stretching ahead of the lead car (scales gently with speed)
-  const lead = sampleWithOffset(route, segmentIndex, s, halfSpanM);
+  // Headlight beam stretching ahead of the lead car (exact 1:1 nose offset, scales gently with speed)
+  const { offsets: carOffsets } = computeTrainCarCenterOffsets(stock);
+  const lead = sampleWithOffset(route, segmentIndex, s, carOffsets[0]);
   const beamLen = 40 + Math.min(72, speedMps * 3.3);
   const rad = (lead.bearingDeg * Math.PI) / 180;
   const fx = Math.sin(rad);
@@ -1004,8 +1045,8 @@ export function buildTrainRenderGeoJSON(
   const rx = fy;
   const ry = -fx;
 
-  const noseX = lead.x + fx * (carLengthM * 0.52);
-  const noseY = lead.y + fy * (carLengthM * 0.52);
+  const noseX = lead.x + fx * (stock.cabLengthM * 0.5);
+  const noseY = lead.y + fy * (stock.cabLengthM * 0.5);
   const tipX = noseX + fx * beamLen;
   const tipY = noseY + fy * beamLen;
 

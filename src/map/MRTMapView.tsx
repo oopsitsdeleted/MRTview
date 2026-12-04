@@ -59,23 +59,29 @@ interface MRTMapViewProps {
 
 function buildNetworkLinesGeoJSON(
   network: MrtNetworkData,
-  activeLineId: string
+  activeLineId: string,
+  activeDirection: 'forward' | 'reverse' = 'forward'
 ): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   for (const line of network.lines) {
+    const isActive = line.id === activeLineId;
     for (const seg of line.segments) {
+      const coords =
+        isActive && activeDirection === 'reverse' && seg.reverseCoordinates
+          ? seg.reverseCoordinates
+          : seg.coordinates;
       features.push({
         type: 'Feature',
         properties: {
           lineId: line.id,
           color: line.color,
           accentColor: line.accentColor,
-          active: line.id === activeLineId,
+          active: isActive,
           underground: seg.underground,
         },
         geometry: {
           type: 'LineString',
-          coordinates: seg.coordinates,
+          coordinates: coords,
         },
       });
     }
@@ -204,7 +210,7 @@ export function MRTMapView({
 
     addOrUpdateSource(
       'mrt-network',
-      buildNetworkLinesGeoJSON(net, activeRoute.line.id)
+      buildNetworkLinesGeoJSON(net, activeRoute.line.id, activeRoute.direction)
     );
     addOrUpdateSource('mrt-active-segment', trainGeo.activeSegment);
     addOrUpdateSource('mrt-stations', buildRouteStationsGeoJSON(activeRoute));
@@ -536,7 +542,7 @@ export function MRTMapView({
 
     (
       map.getSource('mrt-network') as maplibregl.GeoJSONSource | undefined
-    )?.setData(buildNetworkLinesGeoJSON(network, route.line.id));
+    )?.setData(buildNetworkLinesGeoJSON(network, route.line.id, route.direction));
     (
       map.getSource('mrt-stations') as maplibregl.GeoJSONSource | undefined
     )?.setData(buildRouteStationsGeoJSON(route));

@@ -191,7 +191,7 @@ export function createBlenderTrain3DLayer(
 
       const pose = sampleRoutePose(route, motion.segmentIndex, motion.s);
       const altM = pose.depthM === 0 ? 0.9 : 0.45;
-      const trainScale = 1.05;
+      const trainScale = 1.0; // Exact 1:1 real-world LTA rolling stock dimensions (3.20 m wide)
 
       // CRITICAL: Premultiply MapLibre's 64-bit mainMatrix by the lead car's Mercator origin
       // on the CPU in Float64! This keeps every carriage's GPU coordinates in clean local meters

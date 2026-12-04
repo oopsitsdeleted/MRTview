@@ -4,6 +4,8 @@ import {
   buildActiveRoute,
   buildTrainRenderGeoJSON,
   compileSegment,
+  computeTrainCarCenterOffsets,
+  getRollingStockForLine,
   lngLatToLocalXY,
   localXYToLngLat,
   sampleCompiledSegment,
@@ -145,5 +147,68 @@ describe('Track Spline & Curvature Engine', () => {
     }
     expect(totalSegs).toBe(169);
     expect(osmSegs).toBe(169);
+  });
+
+  it('maintains 100% consistent continuous Singapore left-hand running across all EWL & NSL elevated viaducts (zero side-switching) and exact 1:1 trainset lengths', () => {
+    for (const lineId of ['EWL', 'NSL']) {
+      const line = NETWORK.lines.find((l) => l.id === lineId)!;
+      for (let i = 0; i < line.segments.length; i++) {
+        const seg = line.segments[i];
+        expect(seg.reverseCoordinates?.length).toBeGreaterThanOrEqual(4);
+
+        // Verify exact junction continuity (0 m gap) between consecutive forward segments
+        if (i + 1 < line.segments.length) {
+          const next = line.segments[i + 1];
+          const [ax, ay] = lngLatToLocalXY(
+            seg.coordinates[seg.coordinates.length - 1][0],
+            seg.coordinates[seg.coordinates.length - 1][1]
+          );
+          const [bx, by] = lngLatToLocalXY(next.coordinates[0][0], next.coordinates[0][1]);
+          expect(Math.hypot(bx - ax, by - ay)).toBeLessThan(0.5);
+        }
+
+        // Verify left-hand running on EVERY elevated viaduct segment (opposite track stays right of forward track)
+        if (!seg.underground && seg.reverseCoordinates) {
+          const midIdx = Math.floor(seg.coordinates.length / 2);
+          const [ax, ay] = lngLatToLocalXY(seg.coordinates[midIdx][0], seg.coordinates[midIdx][1]);
+          const [bx, by] = lngLatToLocalXY(
+            seg.coordinates[midIdx + 1][0],
+            seg.coordinates[midIdx + 1][1]
+          );
+          const revMid = seg.reverseCoordinates[Math.floor(seg.reverseCoordinates.length / 2)];
+          const [rx, ry] = lngLatToLocalXY(revMid[0], revMid[1]);
+          const cross = (bx - ax) * (ry - ay) - (by - ay) * (rx - ax);
+          expect(cross).toBeLessThan(0);
+        }
+
+        // Also enforce strict < 18 deg turn limit on authentic reverse track geometry
+        if (seg.reverseCoordinates) {
+          for (let k = 1; k < seg.reverseCoordinates.length - 1; k++) {
+            const [x0, y0] = lngLatToLocalXY(seg.reverseCoordinates[k - 1][0], seg.reverseCoordinates[k - 1][1]);
+            const [x1, y1] = lngLatToLocalXY(seg.reverseCoordinates[k][0], seg.reverseCoordinates[k][1]);
+            const [x2, y2] = lngLatToLocalXY(seg.reverseCoordinates[k + 1][0], seg.reverseCoordinates[k + 1][1]);
+            let a = (Math.atan2(x2 - x1, y2 - y1) - Math.atan2(x1 - x0, y1 - y0)) * (180 / Math.PI);
+            while (a > 180) a -= 360;
+            while (a < -180) a += 360;
+            expect(Math.abs(a)).toBeLessThan(18);
+          }
+        }
+      }
+
+      // Reverse route uses exact authentic reverseCoordinates instead of mirroring forward track
+      const revRoute = buildActiveRoute(line, line.stations[line.stations.length - 1].code, 'reverse');
+      expect(revRoute.segments[0].coordinates[0]).toEqual(
+        line.segments[line.segments.length - 1].reverseCoordinates![0]
+      );
+    }
+
+    // Verify exact official real-life Singapore MRT rolling stock lengths & 3.20 m width
+    expect(getRollingStockForLine('NSL').carWidthM).toBe(3.2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('NSL')).totalLengthM).toBeCloseTo(138.86, 2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('EWL')).totalLengthM).toBeCloseTo(138.86, 2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('NEL')).totalLengthM).toBeCloseTo(138.5, 2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('TEL')).totalLengthM).toBeCloseTo(92.9, 2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('DTL')).totalLengthM).toBeCloseTo(70.1, 2);
+    expect(computeTrainCarCenterOffsets(getRollingStockForLine('CCL')).totalLengthM).toBeCloseTo(70.1, 2);
   });
 });

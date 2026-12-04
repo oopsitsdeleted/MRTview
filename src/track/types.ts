@@ -15,6 +15,8 @@ export interface TrackSegmentData {
   underground: boolean;
   source: string;
   coordinates: [number, number][];
+  /** Optional authentic opposite-direction left-hand running track (ordered toCode -> fromCode) */
+  reverseCoordinates?: [number, number][];
 }
 
 export interface MrtLineData {

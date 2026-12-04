@@ -118,8 +118,12 @@ TRAIN_SPECS = [
     {
         "key": "r151",
         "label": "Alstom Movia R151 (NSL/EWL/CGL)",
-        "cab_file": "mrt-r151-cab-v2.glb",
-        "mid_file": "mrt-r151-mid-v2.glb",
+        "cab_file": "mrt-r151-cab-v3.glb",
+        "mid_file": "mrt-r151-mid-v3.glb",
+        "cab_len_m": 23.83,                    # official LTA R151 Driving Trailer length (6-car = 138.86 m)
+        "mid_len_m": 22.80,                    # official LTA R151 Motor car length
+        "width_m": 3.20,                       # official Singapore MRT carbody width
+        "height_m": 3.70,                      # official rail-to-HVAC crown height
         "doors_per_side": 4,
         "body_rgb": SRC_WHITE,
         "roof_rgb": (0.12, 0.135, 0.165),      # signature R151 sleek matte graphite-slate roof (readable in Google 3D!)
@@ -138,8 +142,12 @@ TRAIN_SPECS = [
     {
         "key": "c951",
         "label": "Bombardier MOVIA C951 (DTL)",
-        "cab_file": "mrt-c951-cab-v2.glb",
-        "mid_file": "mrt-c951-mid-v2.glb",
+        "cab_file": "mrt-c951-cab-v3.glb",
+        "mid_file": "mrt-c951-mid-v3.glb",
+        "cab_len_m": 23.65,                    # official C951 DM length (3-car = 70.10 m)
+        "mid_len_m": 22.80,                    # official C951 T length
+        "width_m": 3.20,
+        "height_m": 3.68,
         "doors_per_side": 4,
         "body_rgb": SRC_WHITE,
         "roof_rgb": (0.68, 0.71, 0.76),        # sleek light silver-white curved barrel roof
@@ -158,8 +166,12 @@ TRAIN_SPECS = [
     {
         "key": "c851e_ccl",
         "label": "Alstom Metropolis C851E (CCL/CCE)",
-        "cab_file": "mrt-c851e-ccl-cab-v2.glb",
-        "mid_file": "mrt-c851e-ccl-mid-v2.glb",
+        "cab_file": "mrt-c851e-ccl-cab-v3.glb",
+        "mid_file": "mrt-c851e-ccl-mid-v3.glb",
+        "cab_len_m": 23.65,                    # official C851E cab length (3-car = 70.10 m)
+        "mid_len_m": 22.80,
+        "width_m": 3.20,
+        "height_m": 3.70,
         "doors_per_side": 4,
         "body_rgb": SRC_WHITE,
         "roof_rgb": (0.14, 0.155, 0.19),       # sleek Metropolis satin charcoal roof
@@ -178,8 +190,12 @@ TRAIN_SPECS = [
     {
         "key": "c851e_nel",
         "label": "Alstom Metropolis C851E (NEL)",
-        "cab_file": "mrt-c851e-nel-cab-v2.glb",
-        "mid_file": "mrt-c851e-nel-mid-v2.glb",
+        "cab_file": "mrt-c851e-nel-cab-v3.glb",
+        "mid_file": "mrt-c851e-nel-mid-v3.glb",
+        "cab_len_m": 23.65,                    # official C851E cab length (6-car = 138.50 m)
+        "mid_len_m": 22.80,
+        "width_m": 3.20,
+        "height_m": 3.70,
         "doors_per_side": 4,
         "body_rgb": SRC_WHITE,
         "roof_rgb": (0.14, 0.155, 0.19),       # sleek satin charcoal roof contrasting silver pantograph!
@@ -198,8 +214,12 @@ TRAIN_SPECS = [
     {
         "key": "t251",
         "label": "Kawasaki-CRRC CT251 (TEL)",
-        "cab_file": "mrt-t251-cab-v2.glb",
-        "mid_file": "mrt-t251-mid-v2.glb",
+        "cab_file": "mrt-t251-cab-v3.glb",
+        "mid_file": "mrt-t251-mid-v3.glb",
+        "cab_len_m": 23.65,                    # official CT251 DM length (4-car = 92.90 m)
+        "mid_len_m": 22.80,
+        "width_m": 3.20,
+        "height_m": 3.68,
         "doors_per_side": 5,                   # real-world CT251 hallmark: 5 double doors per side!
         "body_rgb": SRC_WHITE,
         "roof_rgb": (0.69, 0.71, 0.75),        # crisp bright silver-white curved roof
@@ -491,12 +511,12 @@ def add_bogies_and_underbody(bm, mi: dict):
 
         add_box(bm, -1.06, 1.06, by - 0.52, by + 0.52, 0.26, FLOOR_Z + 0.05, mi["bogie"], bevel=0.04)
 
-        # 4 beveled steel wheels + 2 solid axles (wheel tread touches Z = 0.00 m!)
+        # 4 beveled steel wheels + 2 solid axles (scales to exact 1,435 mm standard rail gauge!)
         for ay in (by - 1.05, by + 1.05):
-            add_cylinder_x(bm, -1.05, 1.05, ay, 0.38, 0.09, 10, mi["bogie"])
+            add_cylinder_x(bm, -0.92, 0.92, ay, 0.38, 0.09, 10, mi["bogie"])
             for side in (-1, 1):
-                wx = side * 0.94
-                add_cylinder_x(bm, wx - 0.11, wx + 0.11, ay, 0.38, 0.38, 16, mi["wheel"])
+                wx = side * 0.82
+                add_cylinder_x(bm, wx - 0.10, wx + 0.10, ay, 0.38, 0.38, 16, mi["wheel"])
 
     # Central underbody traction equipment rack (VVVF inverters, battery boxes, auxiliary converters)
     add_box(bm, -1.36, 1.36, -4.15, -1.55, 0.18, FLOOR_Z + 0.05, mi["bogie"], bevel=0.05)
@@ -1007,6 +1027,21 @@ def build_car_mesh(spec: dict, is_cab: bool, out_filename: str):
         add_pleated_gangway(bm, -HALF_L + 0.02, -1.0, mi)
     else:
         add_aerodynamic_cab_details(bm, spec, mi)
+
+    # Exact 1:1 real-world LTA rolling stock calibration (width 3.20 m, height 3.68-3.70 m,
+    # cab length 23.83 m [R151] / 23.65 m [others], intermediate length 22.80 m over gangways!).
+    # Slight +0.06 m gangway overlap keeps articulated bellows sealed cleanly around tight curves.
+    raw_ys = [v.co.y for v in bm.verts]
+    raw_min_y, raw_max_y = min(raw_ys), max(raw_ys)
+    raw_cy = (raw_min_y + raw_max_y) * 0.5
+    target_len_m = (spec["cab_len_m"] if is_cab else spec["mid_len_m"]) + 0.06
+    sx = spec["width_m"] / (2.0 * HALF_W)          # exact 3.20 m carbody width
+    sy = target_len_m / max(0.01, raw_max_y - raw_min_y)
+    sz = spec["height_m"] / (ROOF_CROWN_Z + 0.38)  # exact 3.68 / 3.70 m rail-to-HVAC crown (panto rises above)
+    for v in bm.verts:
+        v.co.x *= sx
+        v.co.y = (v.co.y - raw_cy) * sy
+        v.co.z *= sz
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
