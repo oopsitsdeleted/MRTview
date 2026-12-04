@@ -5,19 +5,19 @@ export function getBlenderModelFilesForLine(lineId: string): {
 } {
   switch (lineId) {
     case 'DTL':
-      return { cab: 'mrt-c951-cab-v3.glb', mid: 'mrt-c951-mid-v3.glb' };
+      return { cab: 'mrt-c951-cab-v4.glb', mid: 'mrt-c951-mid-v4.glb' };
     case 'CCL':
     case 'CCE':
-      return { cab: 'mrt-c851e-ccl-cab-v3.glb', mid: 'mrt-c851e-ccl-mid-v3.glb' };
+      return { cab: 'mrt-c851e-ccl-cab-v4.glb', mid: 'mrt-c851e-ccl-mid-v4.glb' };
     case 'NEL':
-      return { cab: 'mrt-c851e-nel-cab-v3.glb', mid: 'mrt-c851e-nel-mid-v3.glb' };
+      return { cab: 'mrt-c851e-nel-cab-v4.glb', mid: 'mrt-c851e-nel-mid-v4.glb' };
     case 'TEL':
-      return { cab: 'mrt-t251-cab-v3.glb', mid: 'mrt-t251-mid-v3.glb' };
+      return { cab: 'mrt-t251-cab-v4.glb', mid: 'mrt-t251-mid-v4.glb' };
     case 'NSL':
     case 'EWL':
     case 'CGL':
     default:
-      return { cab: 'mrt-r151-cab-v3.glb', mid: 'mrt-r151-mid-v3.glb' };
+      return { cab: 'mrt-r151-cab-v4.glb', mid: 'mrt-r151-mid-v4.glb' };
   }
 }
 

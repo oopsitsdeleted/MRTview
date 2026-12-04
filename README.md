@@ -23,10 +23,15 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
   </tr>
 </table>
 
-### Rounded Miniature Scale 3D Rolling Stock Fleet (All 5 Singapore MRT Trainsets)
+### Authentic 1:1 Scale 3D Rolling Stock Fleet (All 5 Singapore MRT Trainsets — v4)
 
-<img src="docs/screenshots/train-fleet.png" alt="MRTview 3D Miniature Fleet — R151, C951, C851E (CCL), C851E (NEL with pantograph), and 5-door CT251" width="100%" />
-<sub>From left to right: <b>Alstom Movia R151</b> (NSL/EWL/CGL), <b>Bombardier MOVIA C951</b> (DTL), <b>Alstom Metropolis C851E</b> (CCL/CCE), <b>Alstom Metropolis C851E</b> (NEL with roof pantograph), and <b>Kawasaki-CRRC CT251</b> (TEL, 5 doors/side).</sub>
+<img src="docs/screenshots/train-fleet.png" alt="MRTview v4 Authentic 3D Fleet Lineup — R151, C951, C851E (CCL), C851E (NEL with pantograph), and 5-door T251" width="100%" />
+<sub><b>3/4 Fleet Lineup:</b> From left to right — <b>Alstom Movia R151</b> (NSL/EWL/CGL), <b>Bombardier MOVIA C951</b> (DTL), <b>Alstom Metropolis C851E</b> (CCL/CCE), <b>Alstom Metropolis C851E</b> (NEL with overhead single-arm pantograph), and <b>Kawasaki-CRRC T251</b> (TEL, 5 double doors/side).</sub>
+
+<br /><br />
+
+<img src="docs/screenshots/train-fleet-fronts.png" alt="MRTview v4 Front-Face Comparison — Distinct SGTrains-accurate cab noses for R151, C951, C851E (CCL), C851E (NEL), and T251" width="100%" />
+<sub><b>Front-Face Comparison:</b> Five distinct SGTrains-accurate cab noses, windscreens, run-number displays, headlight clusters, LTA livery wraps, and Scharfenberg couplers built to exact 1:1 loading-gauge dimensions.</sub>
 
 ### Free Zero-API-Key `Satellite AR` + `ROAD CAM` (Three.js Blender `.glb` Rolling Stock)
 
@@ -58,12 +63,12 @@ A mobile-first 3D street-level viewer for Singapore's MRT network that feels lik
 - Cycle anytime between `Street 3D`, `Chase 3D`, `Diorama`, and `Free Cam`.
 
 ### 3. Personalized Per-Line 3D Singapore MRT Rolling Stock (Blender `.glb` Across All Modes)
-- Detailed, smoothly rounded miniature-scale 3D models generated in Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models featuring arched barrel roofs, aerodynamic raked noses, louvered chamfered HVAC pods, wipers, amber LED destination headers, flush sliding doors, pleated accordion gangways, wheeled bogies, underbody inverters & Scharfenberg couplers) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
-  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.86 m`, white body, green & red twin stripes, graphite barrel roof)
-  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.68 m`, 3-car `70.10 m`, cyan & dark-blue stripes, 3 HVAC pods, boomerang LED headlights)
-  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 3-car `70.10 m`, marigold-amber apron & white pinstripe)
-  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.50 m`, royal purple apron, thin crimson pinstripe & overhead roof pantograph)
-  - **TEL:** **Kawasaki-CRRC CT251** (`mrt-t251-{cab,mid}-v3.glb` — exact 1:1 `3.20 m × 3.68 m`, 4-car `92.90 m`, saddle-brown & gold twin stripes, 5 double doors/side)
+- Five distinct, SGTrains-accurate 1:1-scale 3D trainsets generated in Blender via [scripts/export-blender-trains.py](scripts/export-blender-trains.py) (orchestrating the 5 standalone builders in `scripts/models/build_*.py`) into `public/models/` (10 Z-up glTF 2.0 `.glb` cab + intermediate models featuring fleet-accurate compound-curved noses, arched barrel roofs, louvered chamfered HVAC pods, wipers, amber LED run-number headers, flush sliding doors, pleated accordion gangways, wheeled bogies, underbody inverters & Scharfenberg couplers) — rendered identically in **Google Real 3D** (`Model3DElement`) AND in **Satellite AR / OneMap HD / Vector AR** via a 64-bit precision Three.js MapLibre custom layer ([src/map/trainModel3DLayer.ts](src/map/trainModel3DLayer.ts)):
+  - **NSL / EWL / CGL:** **Alstom Movia R151** (`mrt-r151-{cab,mid}-v4.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.86 m`, dark graphite raked visor & roof, green & red pulse stripes)
+  - **DTL:** **Bombardier MOVIA C951** (`mrt-c951-{cab,mid}-v4.glb` — exact 1:1 `3.20 m × 3.68 m`, 3-car `70.10 m`, flat-cheeked white MOVIA nose, trapezoid mask, blue & teal swoosh, 3 HVAC pods)
+  - **CCL / CCE:** **Alstom Metropolis C851E Circle Line** (`mrt-c851e-ccl-{cab,mid}-v4.glb` — exact 1:1 `3.20 m × 3.70 m`, 3-car `70.10 m`, bulbous rounded arched black shield & marigold-orange lower bumper apron)
+  - **NEL:** **Alstom Metropolis C851E North East Line** (`mrt-c851e-nel-{cab,mid}-v4.glb` — exact 1:1 `3.20 m × 3.70 m`, 6-car `138.50 m`, rounded pearl-white brow, full-width visor, royal purple lower band & single-arm roof pantograph)
+  - **TEL:** **Kawasaki-CRRC T251 / CT251** (`mrt-t251-{cab,mid}-v4.glb` — exact 1:1 `3.20 m × 3.68 m`, 4-car `92.90 m`, white cheek wings, V-tapering hex shield, brown & gold cat-eye stripe sweep, 5 double doors/side)
 
 ### 4. Complete 2026 Singapore MRT Network (169 / 169 Real Curved OSM Tracks)
 - **All 8 MRT lines/branches (excluding LRT):**
@@ -130,9 +135,10 @@ MRTview/
 ├── public/
 │   ├── manifest.json                 # Installable PWA manifest
 │   ├── sw.js                         # Offline tile-caching Service Worker
-│   └── models/mrt-*-{cab,mid}.glb    # 10 enhanced per-line Blender glTF 2.0 3D MRT models
+│   └── models/mrt-*-{cab,mid}-v4.glb # 10 authentic 1:1 per-line Blender glTF 2.0 3D MRT models
 ├── scripts/
-│   ├── export-blender-trains.py      # Non-destructive Blender -> enhanced GLB exporter
+│   ├── export-blender-trains.py      # Sequential Blender CLI orchestrator for all 5 v4 fleets
+│   ├── models/build_*.py             # 5 standalone SGTrains-accurate 1:1 Blender model builders
 │   ├── fetch-mrt-tracks.mjs          # Ordered OSM Overpass `route=subway` track builder (169/169 segs)
 │   └── sanitize-mrt-tracks.mjs       # Junction & platform-snap kink sanitizer (< 12 deg max turn)
 └── src/
@@ -186,7 +192,7 @@ npm run build                   # TypeScript check + GitHub Pages production bun
 # Optional data/asset regeneration scripts:
 node scripts/fetch-mrt-tracks.mjs      # Refresh all 169 MRT segments from OSM Overpass
 node scripts/sanitize-mrt-tracks.mjs   # Audit & smooth all 169 MRT junctions/endpoints
-blender --background "mrt model.blend" --python scripts/export-blender-trains.py
+blender --background --python scripts/export-blender-trains.py
 ```
 
 ### Deploying to GitHub Pages
