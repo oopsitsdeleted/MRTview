@@ -59,16 +59,16 @@ export class ForwardAxisLock {
     this.smoothHy += alpha * (hy - this.smoothHy);
 
     // Track intentional phone rotation in hand while locked — strictly gated against
-    // hand shake bursts AND given a 0.24 rad/s deadzone so natural tunnel curve yaw
-    // mismatches (~0.04–0.14 rad/s) NEVER accidentally spin the locked forward axis!
+    // hand shake bursts AND given a 0.28 rad/s (~16 deg/s) deadzone so natural tunnel
+    // curve yaw mismatches (~0.02–0.14 rad/s) NEVER accidentally spin the locked axis!
     if (
       this.locked &&
       !handJitterGated &&
-      Math.abs(relativeYawRightRadPerS) > 0.24
+      Math.abs(relativeYawRightRadPerS) > 0.28
     ) {
       const clampedRate = Math.max(
-        -0.45,
-        Math.min(0.45, relativeYawRightRadPerS)
+        -0.85,
+        Math.min(0.85, relativeYawRightRadPerS)
       );
       const dTheta = clampedRate * dt;
       const c = Math.cos(dTheta);
@@ -89,9 +89,9 @@ export class ForwardAxisLock {
           this.accumVx += this.smoothHx * dt;
           this.accumVy += this.smoothHy * dt;
           const accumNorm = Math.hypot(this.accumVx, this.accumVy);
-          this.confidence = Math.min(1, accumNorm / 0.55);
+          this.confidence = Math.min(1, accumNorm / 0.6);
 
-          if (accumNorm >= 0.42) {
+          if (accumNorm >= 0.5) {
             this.ux = this.accumVx / accumNorm;
             this.uy = this.accumVy / accumNorm;
             this.locked = true;
@@ -100,8 +100,8 @@ export class ForwardAxisLock {
         } else {
           // Gentle online refinement during clean positive launch
           const proj = this.smoothHx * this.ux + this.smoothHy * this.uy;
-          if (proj > 0.35) {
-            const blend = Math.min(0.08, dt * 0.25);
+          if (proj > 0.38) {
+            const blend = Math.min(0.06, dt * 0.22);
             const dirX = this.smoothHx / mag;
             const dirY = this.smoothHy / mag;
             const nx = this.ux * (1 - blend) + dirX * blend;
@@ -121,6 +121,15 @@ export class ForwardAxisLock {
   /** Project horizontal vector onto locked longitudinal train forward axis */
   projectForward(hx: number, hy: number): number {
     return hx * this.ux + hy * this.uy;
+  }
+
+  /**
+   * Project horizontal vector onto the train's rightward lateral axis
+   * (`u_right = (uy, -ux)` in right-handed +X right / +Y forward level plane).
+   * Positive during a clockwise RIGHT turn (`a_lat_right = v * yaw_right`).
+   */
+  projectLateralRight(hx: number, hy: number): number {
+    return hx * this.uy - hy * this.ux;
   }
 
   /** Magnitude of smoothed horizontal acceleration (for unlock departure trigger) */

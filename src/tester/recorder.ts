@@ -1,3 +1,4 @@
+import { normalizeDeviceMotionRotationRate } from '../sensors/deviceSensors';
 import { RailFusionEngine } from '../sensors/railFilter';
 import { VirtualMrtSimulator } from '../sensors/simulator';
 import type { FusionSnapshot, ImuSample } from '../sensors/types';
@@ -877,16 +878,13 @@ export class ImuFieldRecorder {
       typeof raw.z === 'number' &&
       Number.isFinite(raw.z);
 
-    // Match LiveDeviceSensorManager's exact `hasRot` condition
-    const hasRot =
-      rot !== null &&
-      rot !== undefined &&
-      typeof rot.alpha === 'number' &&
-      Number.isFinite(rot.alpha);
+    // Match LiveDeviceSensorManager's exact gyro normalization (handles Firefox Android axis quirk)
+    // while still recording raw unmodified `rot.{alpha,beta,gamma}` in the log tuple below.
+    const normRot = normalizeDeviceMotionRotationRate(rot);
 
     this.hasLinearAccel = hasLin;
     this.hasRawAccel = hasRaw;
-    this.hasGyro = hasRot;
+    this.hasGyro = normRot.hasGyro;
 
     // Exact same ImuSample mapping as LiveDeviceSensorManager (src/sensors/deviceSensors.ts)
     const sample: ImuSample = {
@@ -894,9 +892,9 @@ export class ImuFieldRecorder {
       ax: hasLin ? (lin.x ?? 0) : Number.NaN,
       ay: hasLin ? (lin.y ?? 0) : Number.NaN,
       az: hasLin ? (lin.z ?? 0) : Number.NaN,
-      gx: hasRot ? (rot.beta ?? 0) * DEG2RAD : 0,
-      gy: hasRot ? (rot.gamma ?? 0) * DEG2RAD : 0,
-      gz: hasRot ? (rot.alpha ?? 0) * DEG2RAD : 0,
+      gx: normRot.gx,
+      gy: normRot.gy,
+      gz: normRot.gz,
       betaDeg: this.fusionBetaDeg,
       gammaDeg: this.fusionGammaDeg,
       rawAx: finiteOrUndefined(raw?.x),

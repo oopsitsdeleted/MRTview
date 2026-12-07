@@ -11,6 +11,63 @@ interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
 const DEG2RAD = Math.PI / 180;
 
 /**
+ * Firefox for Android (Gecko) has a long-standing sensor mapping quirk
+ * (Mozilla Bug 1495479) where Android `TYPE_GYROSCOPE` `(x, y, z)` axes are
+ * placed directly into `rotationRate.{alpha, beta, gamma}` instead of the W3C
+ * spec `{beta: X, gamma: Y, alpha: Z}`.
+ */
+export function isFirefoxAndroidUserAgent(userAgent?: string): boolean {
+  const ua =
+    userAgent ??
+    (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  return /Android/i.test(ua) && /Gecko\//i.test(ua) && /Firefox\//i.test(ua);
+}
+
+/**
+ * Normalizes `DeviceMotionEvent.rotationRate` (deg/s) into right-handed device
+ * body angular velocity `{ gx, gy, gz }` (rad/s: X=pitch, Y=roll, Z=yaw).
+ *
+ * OrientationProcessor additionally verifies the axis permutation online
+ * against `d(gravity)/dt = -omega x gravity` so future browser fixes or other
+ * quirky mobile engines self-correct automatically within ~0.3 s.
+ */
+export function normalizeDeviceMotionRotationRate(
+  rot: DeviceMotionEventRotationRate | null | undefined,
+  userAgent?: string
+): { gx: number; gy: number; gz: number; hasGyro: boolean } {
+  const hasGyro =
+    rot !== null &&
+    rot !== undefined &&
+    typeof rot.alpha === 'number' &&
+    Number.isFinite(rot.alpha);
+
+  if (!hasGyro || !rot) {
+    return { gx: 0, gy: 0, gz: 0, hasGyro: false };
+  }
+
+  const alpha = typeof rot.alpha === 'number' && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+  const beta = typeof rot.beta === 'number' && Number.isFinite(rot.beta) ? rot.beta : 0;
+  const gamma = typeof rot.gamma === 'number' && Number.isFinite(rot.gamma) ? rot.gamma : 0;
+
+  if (isFirefoxAndroidUserAgent(userAgent)) {
+    return {
+      gx: alpha * DEG2RAD,
+      gy: beta * DEG2RAD,
+      gz: gamma * DEG2RAD,
+      hasGyro: true,
+    };
+  }
+
+  // W3C DeviceMotionEvent.rotationRate: alpha = Z (yaw), beta = X (pitch), gamma = Y (roll)
+  return {
+    gx: beta * DEG2RAD,
+    gy: gamma * DEG2RAD,
+    gz: alpha * DEG2RAD,
+    hasGyro: true,
+  };
+}
+
+/**
  * Manages live mobile browser IMU sensors (DeviceMotionEvent + DeviceOrientationEvent)
  * with iOS 13+ permission handling, Android Chrome support, and Screen Wake Lock.
  */
@@ -160,22 +217,17 @@ export class LiveDeviceSensorManager {
       typeof lin.z === 'number';
     this.hasLinearAccel = hasLin;
 
-    // W3C DeviceMotionEvent.rotationRate is in deg/s:
-    // alpha = Z (yaw), beta = X (pitch), gamma = Y (roll)
-    const hasRot =
-      rot !== null &&
-      rot !== undefined &&
-      typeof rot.alpha === 'number';
-    this.hasGyro = hasRot;
+    const normRot = normalizeDeviceMotionRotationRate(rot);
+    this.hasGyro = normRot.hasGyro;
 
     const sample: ImuSample = {
       timestampMs: now,
       ax: hasLin ? (lin.x ?? 0) : Number.NaN,
       ay: hasLin ? (lin.y ?? 0) : Number.NaN,
       az: hasLin ? (lin.z ?? 0) : Number.NaN,
-      gx: hasRot ? (rot.beta ?? 0) * DEG2RAD : 0,
-      gy: hasRot ? (rot.gamma ?? 0) * DEG2RAD : 0,
-      gz: hasRot ? (rot.alpha ?? 0) * DEG2RAD : 0,
+      gx: normRot.gx,
+      gy: normRot.gy,
+      gz: normRot.gz,
       betaDeg: this.betaDeg,
       gammaDeg: this.gammaDeg,
       rawAx: raw?.x ?? undefined,
