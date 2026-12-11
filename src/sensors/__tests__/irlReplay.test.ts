@@ -17,18 +17,15 @@ interface NodeFsLike {
 
 const NETWORK = networkRaw as MrtNetworkData;
 const DEG2RAD = Math.PI / 180;
-const IRL_LOG_URL = new URL(
-  '../../../mrtview-imu-NSL-NS15-fwd-20261207-085324.json',
-  import.meta.url
-);
 
-async function loadOptionalIrlLog(): Promise<string | null> {
+async function loadOptionalIrlLog(filename: string): Promise<string | null> {
   try {
+    const fileUrl = new URL(`../../../${filename}`, import.meta.url);
     const fsMod = (await import(
       /* @vite-ignore */ 'node:' + 'fs'
     )) as unknown as NodeFsLike;
-    if (!fsMod.existsSync(IRL_LOG_URL)) return null;
-    return fsMod.readFileSync(IRL_LOG_URL, 'utf8');
+    if (!fsMod.existsSync(fileUrl)) return null;
+    return fsMod.readFileSync(fileUrl, 'utf8');
   } catch {
     return null;
   }
@@ -259,10 +256,109 @@ describe('Real-World Smartphone IMU Normalization & Gravity Tracking', () => {
     expect(resumedSnap.s).toBeGreaterThan(heldS + 10);
   });
 
+  it('ignores startup phone pickup / button taps and locks accurately onto true launch (and rescues 180-deg docked phone rotation)', () => {
+    const dtl = NETWORK.lines.find((l) => l.id === 'DTL')!;
+    const route = buildActiveRoute(dtl, 'DT14', 'reverse');
+    const engine = new RailFusionEngine(route);
+    const dt = 1 / 55;
+    const gTrue = 9.7805;
+    let gBody: Vec3 = [0, gTrue * Math.sin(25 * DEG2RAD), gTrue * Math.cos(25 * DEG2RAD)];
+    let osGrav: Vec3 = [gBody[0] + 0.7, gBody[1] - 1.0, gBody[2]]; // 7-deg un-settled startup pickup error
+    const tauOs = 4.84;
+
+    const feed = (tSec: number, wx: number, wy: number, wz: number, aHorizX: number) => {
+      gBody = rotNeg(gBody, wx, wy, wz, dt);
+      osGrav = rotNeg(osGrav, wx, wy, wz, dt);
+      // True horizontal train acceleration orthogonal to gBody along level +X
+      const gn = Math.hypot(gBody[0], gBody[1], gBody[2]);
+      const gu: Vec3 = [gBody[0] / gn, gBody[1] / gn, gBody[2] / gn];
+      const hyRaw: Vec3 = [-gu[1] * gu[0], 1 - gu[1] * gu[1], -gu[1] * gu[2]];
+      const hyN = Math.hypot(hyRaw[0], hyRaw[1], hyRaw[2]) || 1;
+      const hy: Vec3 = [hyRaw[0] / hyN, hyRaw[1] / hyN, hyRaw[2] / hyN];
+      const hx: Vec3 = [
+        hy[1] * gu[2] - hy[2] * gu[1],
+        hy[2] * gu[0] - hy[0] * gu[2],
+        hy[0] * gu[1] - hy[1] * gu[0],
+      ];
+      const raw: Vec3 = [
+        gBody[0] + aHorizX * hx[0],
+        gBody[1] + aHorizX * hx[1],
+        gBody[2] + aHorizX * hx[2],
+      ];
+      const aOs = dt / (tauOs + dt);
+      osGrav = [
+        osGrav[0] + aOs * (raw[0] - osGrav[0]),
+        osGrav[1] + aOs * (raw[1] - osGrav[1]),
+        osGrav[2] + aOs * (raw[2] - osGrav[2]),
+      ];
+      return engine.step({
+        timestampMs: tSec * 1000,
+        ax: raw[0] - osGrav[0],
+        ay: raw[1] - osGrav[1],
+        az: raw[2] - osGrav[2],
+        gx: wx,
+        gy: wy,
+        gz: wz,
+        betaDeg: 25,
+        gammaDeg: 0,
+        rawAx: raw[0],
+        rawAy: raw[1],
+        rawAz: raw[2],
+      });
+    };
+
+    let t = 0;
+    // 0..2.5s: active phone pickup & button tap (high gyro rate, tilted osGrav)
+    for (let i = 0; i < Math.round(2.5 * 55); i++) {
+      t += dt;
+      feed(t, 0.9 * Math.sin(t * 6), 0.7 * Math.cos(t * 5), 0.3, 0);
+    }
+    // 2.5..5.0s: calm parked at platform before train departs
+    for (let i = 0; i < Math.round(2.5 * 55); i++) {
+      t += dt;
+      feed(t, 0.01, -0.01, 0.005, 0);
+    }
+    // Must still be DOCKED and NOT falsely locked onto the pickup motion!
+    expect(engine.getSnapshot().phase).toBe('DOCKED');
+    expect(engine.getSnapshot().axisLock.locked).toBe(false);
+
+    // 5.0..12.0s: real MRT departure along -X (sideways_right = 270 deg)
+    for (let i = 0; i < Math.round(7.0 * 55); i++) {
+      t += dt;
+      feed(t, 0.005, 0.005, 0.003, -1.0);
+    }
+    const launchSnap = engine.getSnapshot();
+    expect(launchSnap.phase).toBe('LAUNCHING');
+    expect(launchSnap.axisLock.locked).toBe(true);
+    expect(launchSnap.axisLock.angleDeg).toBeGreaterThan(258);
+    expect(launchSnap.axisLock.angleDeg).toBeLessThan(282);
+
+    // Simulate arriving & docking at next station, then passenger sits facing opposite way (+X = 90 deg)
+    engine.snapToNextStation();
+    for (let i = 0; i < Math.round(5.0 * 55); i++) {
+      t += dt;
+      feed(t, 0.005, -0.005, 0.003, 0);
+    }
+    expect(engine.getSnapshot().phase).toBe('DOCKED');
+
+    // Train departs along +X (opposite of previous 270-deg lock!) -> omnidirectional rescue + re-lock!
+    for (let i = 0; i < Math.round(7.0 * 55); i++) {
+      t += dt;
+      feed(t, 0.005, 0.005, 0.003, +1.0);
+    }
+    const relockSnap = engine.getSnapshot();
+    expect(relockSnap.phase).toBe('LAUNCHING');
+    expect(relockSnap.axisLock.locked).toBe(true);
+    expect(relockSnap.axisLock.angleDeg).toBeGreaterThan(78);
+    expect(relockSnap.axisLock.angleDeg).toBeLessThan(102);
+  });
+
   it(
     'replays the real 9.5-min handheld NSL R151 recording (NS15 -> NS18) end-to-end with zero GPS',
     async () => {
-      const rawJson = await loadOptionalIrlLog();
+      const rawJson = await loadOptionalIrlLog(
+        'mrtview-imu-NSL-NS15-fwd-20261207-085324.json'
+      );
       if (!rawJson) return; // Optional local IRL recording not committed to repo
       const log = JSON.parse(rawJson) as {
         meta: { device?: { userAgent?: string } };
@@ -423,6 +519,237 @@ describe('Real-World Smartphone IMU Normalization & Gravity Tracking', () => {
       expect(brakeRecall).toBeGreaterThan(0.7);
       // 5. Massive accuracy improvement vs 1545 m baseline MAE over 4,960 m ride!
       expect(maeM).toBeLessThan(150);
+    }
+  );
+
+  it(
+    'replays the real 100%-underground DTL C951 recording (DT14 -> DT11) end-to-end with zero GPS',
+    async () => {
+      const rawJson = await loadOptionalIrlLog(
+        'mrtview-imu-DTL-DT14-rev-20261211-051035.json'
+      );
+      if (!rawJson) return;
+      const log = JSON.parse(rawJson) as {
+        meta: { device?: { userAgent?: string } };
+        columns: string[];
+        samples: Array<Array<number | null>>;
+      };
+      const cols: Record<string, number> = {};
+      log.columns.forEach((c, idx) => {
+        cols[c] = idx;
+      });
+      const dtl = NETWORK.lines.find((l) => l.id === 'DTL')!;
+      const route = buildActiveRoute(dtl, 'DT14', 'reverse');
+      const engine = new RailFusionEngine(route);
+      const ua = log.meta?.device?.userAgent || 'Android Gecko/162.0 Firefox/162.0';
+
+      const departures: number[] = [];
+      const arrivals: number[] = [];
+      let prevPhase = 'DOCKED';
+      let prevArrivals = 0;
+      let lockedAngleDeg = -1;
+      let backwardFrames = 0;
+      let prevSeg = 0;
+      let prevS = 0;
+      let brakeFrames = 0;
+      let totalBrakeFrames = 0;
+      const brakeWins: Array<[number, number]> = [
+        [46800, 66100],
+        [126200, 145500],
+        [269900, 288300],
+      ];
+
+      for (const row of log.samples) {
+        const tMs = row[cols.tMs];
+        const gravAx = row[cols.gravAx];
+        const gravAy = row[cols.gravAy];
+        const gravAz = row[cols.gravAz];
+        if (tMs === null || gravAx === null || gravAy === null || gravAz === null) {
+          continue;
+        }
+        const linAx = row[cols.linAx];
+        const linAy = row[cols.linAy];
+        const linAz = row[cols.linAz];
+        const hasLin = linAx !== null && linAy !== null && linAz !== null;
+        const nr = normalizeDeviceMotionRotationRate(
+          {
+            alpha: row[cols.rotAlpha],
+            beta: row[cols.rotBeta],
+            gamma: row[cols.rotGamma],
+          } as DeviceMotionEventRotationRate,
+          ua
+        );
+
+        const snap = engine.step({
+          timestampMs: tMs,
+          ax: hasLin ? linAx : Number.NaN,
+          ay: hasLin ? linAy : Number.NaN,
+          az: hasLin ? linAz : Number.NaN,
+          gx: nr.gx,
+          gy: nr.gy,
+          gz: nr.gz,
+          betaDeg: row[cols.oriBeta] ?? 0,
+          gammaDeg: row[cols.oriGamma] ?? 0,
+          rawAx: gravAx,
+          rawAy: gravAy,
+          rawAz: gravAz,
+        });
+        if (snap.segmentIndex === prevSeg && snap.s < prevS - 1e-4) {
+          backwardFrames++;
+        }
+        prevSeg = snap.segmentIndex;
+        prevS = snap.s;
+        if (lockedAngleDeg < 0 && snap.axisLock.locked) {
+          lockedAngleDeg = snap.axisLock.angleDeg;
+        }
+        if (prevPhase === 'DOCKED' && snap.phase === 'LAUNCHING') {
+          departures.push(tMs / 1000);
+        }
+        if (snap.stationArrivals > prevArrivals) {
+          arrivals.push(tMs / 1000);
+          prevArrivals = snap.stationArrivals;
+        }
+        prevPhase = snap.phase;
+        for (const [b0, b1] of brakeWins) {
+          if (tMs >= b0 && tMs <= b1) {
+            totalBrakeFrames++;
+            if (snap.phase === 'BRAKING') brakeFrames++;
+          }
+        }
+      }
+
+      const endSnap = engine.getSnapshot();
+      expect(backwardFrames).toBe(0);
+      expect(lockedAngleDeg).toBeGreaterThan(250);
+      expect(lockedAngleDeg).toBeLessThan(290);
+      expect(departures.length).toBe(3);
+      expect(Math.abs(departures[0] - 5.4)).toBeLessThan(2.5);
+      expect(Math.abs(departures[1] - 97.1)).toBeLessThan(2.5);
+      expect(Math.abs(departures[2] - 193.5)).toBeLessThan(2.5);
+      expect(arrivals.length).toBeGreaterThanOrEqual(2);
+      expect(Math.abs(arrivals[0] - 66.1)).toBeLessThan(3.0);
+      expect(Math.abs(arrivals[1] - 145.5)).toBeLessThan(3.0);
+      // Recording stops 0.9 s after DT11 arrival: either docked or right at platform (>92%)
+      expect(
+        endSnap.stationArrivals >= 3 ||
+          (endSnap.segmentIndex === 2 &&
+            endSnap.s / endSnap.segmentLengthM > 0.92)
+      ).toBe(true);
+      expect(brakeFrames / Math.max(1, totalBrakeFrames)).toBeGreaterThan(0.85);
+    }
+  );
+
+  it(
+    'replays the real 4-leg handheld NSL R151 recording (NS21 -> NS17) end-to-end with zero GPS',
+    async () => {
+      const rawJson = await loadOptionalIrlLog(
+        'mrtview-imu-NSL-NS21-rev-20261211-052144.json'
+      );
+      if (!rawJson) return;
+      const log = JSON.parse(rawJson) as {
+        meta: { device?: { userAgent?: string } };
+        columns: string[];
+        samples: Array<Array<number | null>>;
+      };
+      const cols: Record<string, number> = {};
+      log.columns.forEach((c, idx) => {
+        cols[c] = idx;
+      });
+      const nsl = NETWORK.lines.find((l) => l.id === 'NSL')!;
+      const route = buildActiveRoute(nsl, 'NS21', 'reverse');
+      const engine = new RailFusionEngine(route);
+      const ua = log.meta?.device?.userAgent || 'Android Gecko/162.0 Firefox/162.0';
+
+      const departures: number[] = [];
+      const arrivals: number[] = [];
+      let prevPhase = 'DOCKED';
+      let prevArrivals = 0;
+      let lockedAngleDeg = -1;
+      let backwardFrames = 0;
+      let prevSeg = 0;
+      let prevS = 0;
+      let brakeFrames = 0;
+      let totalBrakeFrames = 0;
+      const brakeWins: Array<[number, number]> = [
+        [64500, 96500],
+        [236900, 258900],
+        [367900, 390600],
+        [498900, 534400],
+      ];
+
+      for (const row of log.samples) {
+        const tMs = row[cols.tMs];
+        const gravAx = row[cols.gravAx];
+        const gravAy = row[cols.gravAy];
+        const gravAz = row[cols.gravAz];
+        if (tMs === null || gravAx === null || gravAy === null || gravAz === null) {
+          continue;
+        }
+        const linAx = row[cols.linAx];
+        const linAy = row[cols.linAy];
+        const linAz = row[cols.linAz];
+        const hasLin = linAx !== null && linAy !== null && linAz !== null;
+        const nr = normalizeDeviceMotionRotationRate(
+          {
+            alpha: row[cols.rotAlpha],
+            beta: row[cols.rotBeta],
+            gamma: row[cols.rotGamma],
+          } as DeviceMotionEventRotationRate,
+          ua
+        );
+
+        const snap = engine.step({
+          timestampMs: tMs,
+          ax: hasLin ? linAx : Number.NaN,
+          ay: hasLin ? linAy : Number.NaN,
+          az: hasLin ? linAz : Number.NaN,
+          gx: nr.gx,
+          gy: nr.gy,
+          gz: nr.gz,
+          betaDeg: row[cols.oriBeta] ?? 0,
+          gammaDeg: row[cols.oriGamma] ?? 0,
+          rawAx: gravAx,
+          rawAy: gravAy,
+          rawAz: gravAz,
+        });
+        if (snap.segmentIndex === prevSeg && snap.s < prevS - 1e-4) {
+          backwardFrames++;
+        }
+        prevSeg = snap.segmentIndex;
+        prevS = snap.s;
+        if (lockedAngleDeg < 0 && snap.axisLock.locked) {
+          lockedAngleDeg = snap.axisLock.angleDeg;
+        }
+        if (prevPhase === 'DOCKED' && snap.phase === 'LAUNCHING') {
+          departures.push(tMs / 1000);
+        }
+        if (snap.stationArrivals > prevArrivals) {
+          arrivals.push(tMs / 1000);
+          prevArrivals = snap.stationArrivals;
+        }
+        prevPhase = snap.phase;
+        for (const [b0, b1] of brakeWins) {
+          if (tMs >= b0 && tMs <= b1) {
+            totalBrakeFrames++;
+            if (snap.phase === 'BRAKING') brakeFrames++;
+          }
+        }
+      }
+
+      expect(backwardFrames).toBe(0);
+      expect(lockedAngleDeg).toBeGreaterThan(255);
+      expect(lockedAngleDeg).toBeLessThan(290);
+      expect(departures.length).toBe(4);
+      expect(arrivals.length).toBe(4);
+      expect(Math.abs(departures[0] - 9.3)).toBeLessThan(3.0);
+      expect(Math.abs(arrivals[0] - 96.5)).toBeLessThan(3.0);
+      expect(Math.abs(departures[1] - 149.4)).toBeLessThan(3.0);
+      expect(Math.abs(arrivals[1] - 258.9)).toBeLessThan(3.0);
+      expect(Math.abs(departures[2] - 311.2)).toBeLessThan(3.0);
+      expect(Math.abs(arrivals[2] - 390.6)).toBeLessThan(3.0);
+      expect(Math.abs(departures[3] - 449.0)).toBeLessThan(3.0);
+      expect(Math.abs(arrivals[3] - 534.4)).toBeLessThan(3.0);
+      expect(brakeFrames / Math.max(1, totalBrakeFrames)).toBeGreaterThan(0.85);
     }
   );
 });

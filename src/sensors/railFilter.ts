@@ -80,6 +80,7 @@ export class RailFusionEngine {
 
   // Launch, hold, braking, and brake-release timers
   private launchImpulseSec = 0;
+  private omniLaunchSec = 0;
   private pendingLaunchDv = 0;
   private postArrivalCooldownSec = 0;
   private holdQuietSec = 0;
@@ -89,6 +90,7 @@ export class RailFusionEngine {
   private lastBrakeBurstSec = 0;
   private timeSinceActiveBrakeSec = 999;
   private endPlatformQuietSec = 0;
+  private lowSpeedStillSec = 0;
   private brakeDecelEst = 0.85;
   private brakeReleaseTriggered = false;
   private brakeRelQuietSec = 0;
@@ -155,6 +157,7 @@ export class RailFusionEngine {
     this.latSlowLpf = 0;
     this.curveSpeedTimerSec = 0;
     this.launchImpulseSec = 0;
+    this.omniLaunchSec = 0;
     this.pendingLaunchDv = 0;
     this.postArrivalCooldownSec = 0;
     this.holdQuietSec = 0;
@@ -164,6 +167,8 @@ export class RailFusionEngine {
     this.lastBrakeBurstSec = 0;
     this.timeSinceActiveBrakeSec = 999;
     this.endPlatformQuietSec = 0;
+    this.lowSpeedStillSec = 0;
+    this.lowSpeedStillSec = 0;
     this.brakeDecelEst = 0.85;
     this.brakeReleaseTriggered = false;
     this.brakeRelQuietSec = 0;
@@ -275,6 +280,7 @@ export class RailFusionEngine {
     this.yawSlowLpf = 0;
     this.latSlowLpf = 0;
     this.launchImpulseSec = 0;
+    this.omniLaunchSec = 0;
     this.pendingLaunchDv = 0;
     this.postArrivalCooldownSec = 0;
     this.holdQuietSec = 0;
@@ -363,26 +369,30 @@ export class RailFusionEngine {
 
     this.postArrivalCooldownSec = Math.max(0, this.postArrivalCooldownSec - dt);
 
-    // 4. Update automatic forward-axis lock (skip during settle / post-arrival cooldown)
+    // 4. Update automatic forward-axis lock (skip during settle / post-arrival cooldown / phone handling)
     const relYawRight = this.measuredYawRight - this.expectedYawRight;
     const smoothOsMag = Math.hypot(this.smoothOsHx, this.smoothOsHy);
+    const calmForLaunchLearn = !useGyroGrav || frame.gyroNormRadPerS < 0.55;
     const hasFreshOsImpulse =
-      !useGyroGrav || this.phase === 'LAUNCHING' || smoothOsMag >= 0.16;
+      !useGyroGrav || this.phase === 'LAUNCHING' || smoothOsMag >= 0.2;
     const allowLearning =
       !this.routeCompleted &&
       !this.manualHold &&
       this.postArrivalCooldownSec <= 0 &&
       !frame.gravitySettling &&
+      calmForLaunchLearn &&
       hasFreshOsImpulse &&
       (this.phase === 'DOCKED' ||
         (this.phase === 'LAUNCHING' && this.movingTimeThisSeg < 12));
+    const lockImpulseMps = useGyroGrav ? 0.9 : 0.45;
     const axisState = this.axisLock.update(
       corrHx,
       corrHy,
       relYawRight,
       dt,
       allowLearning,
-      handJitterGated
+      handJitterGated,
+      lockImpulseMps
     );
     this.biasFwd = useGyroGrav
       ? 0
@@ -492,14 +502,14 @@ export class RailFusionEngine {
         }
       }
 
-      // Launch detection: sustained positive forward acceleration (ignore braking tails!)
-      const launchSignal = axisState.locked
-        ? aFwd
-        : this.axisLock.getSmoothedHorizontalNorm();
+      // Launch detection: sustained positive forward acceleration (ignore braking tails & hand handling!)
+      const horizNorm = this.axisLock.getSmoothedHorizontalNorm();
+      const launchSignal = axisState.locked ? aFwd : horizNorm;
       const canLaunch =
         this.postArrivalCooldownSec <= 0 &&
         !frame.gravitySettling &&
-        !handJitterGated;
+        !handJitterGated &&
+        (!useGyroGrav || frame.gyroNormRadPerS < 0.55);
 
       if (canLaunch) {
         if (launchSignal > (useGyroGrav ? 0.1 : 0.08)) {
@@ -516,27 +526,62 @@ export class RailFusionEngine {
 
       // In hardware gyro-gravity mode, require short-horizon OS linear accel to confirm
       // a fresh launch step so residual static tilt drift cannot false-depart at a platform.
-      const freshLaunchOk = !useGyroGrav || osFwd > 0.12 || launchSignal > 0.45;
+      const freshLaunchOk = !useGyroGrav || osFwd > 0.14 || launchSignal > 0.48;
       const departThresh = useGyroGrav
         ? this.phase === 'DOCKED'
-          ? 0.28
+          ? 0.3
           : 0.24
-        : this.phase === 'DOCKED'
-        ? 0.22
         : 0.22;
-      const departConfirmSec = useGyroGrav ? 0.42 : 0.24;
+      const departConfirmSec = useGyroGrav ? 0.45 : 0.24;
 
-      if (canLaunch && launchSignal > departThresh && freshLaunchOk) {
-        this.launchImpulseSec += dt;
-        if (this.launchImpulseSec >= departConfirmSec) {
+      // Omnidirectional fallback when DOCKED & previously locked: if the passenger
+      // rotated/switched seats while parked at a platform, a clean calm-hand traction
+      // launch in ANY horizontal direction still departs and immediately re-locks!
+      let triggeredOmniRelock = false;
+      if (
+        useGyroGrav &&
+        this.phase === 'DOCKED' &&
+        axisState.locked &&
+        canLaunch &&
+        frame.gyroNormRadPerS < 0.45 &&
+        horizNorm > 0.48 &&
+        smoothOsMag > 0.22 &&
+        aFwd < departThresh
+      ) {
+        this.omniLaunchSec += dt;
+        if (this.omniLaunchSec >= 0.65) {
+          triggeredOmniRelock = true;
+        }
+      } else {
+        this.omniLaunchSec = Math.max(0, this.omniLaunchSec - dt * 2.5);
+      }
+
+      if (
+        triggeredOmniRelock ||
+        (canLaunch && launchSignal > departThresh && freshLaunchOk)
+      ) {
+        if (!triggeredOmniRelock) {
+          this.launchImpulseSec += dt;
+        }
+        if (triggeredOmniRelock || this.launchImpulseSec >= departConfirmSec) {
           const wasDocked = this.phase === 'DOCKED';
           this.phase = 'LAUNCHING';
+          if (triggeredOmniRelock) {
+            this.axisLock.requestRecalibrate();
+          } else if (wasDocked && useGyroGrav) {
+            this.axisLock.beginDepartureVerification();
+          }
+          const launchAccelSeed = triggeredOmniRelock ? horizNorm : launchSignal;
           // Preserve full initial velocity accumulated during the launch confirmation ramp
-          this.v = Math.max(useGyroGrav ? 0.35 : 0.25, this.pendingLaunchDv);
-          this.lpf1 = Math.max(this.lpf1, launchSignal);
-          this.lpf2 = Math.max(this.lpf2, launchSignal);
+          this.v = Math.max(
+            useGyroGrav ? 0.35 : 0.25,
+            triggeredOmniRelock ? horizNorm * 0.65 : this.pendingLaunchDv
+          );
+          this.lpf1 = Math.max(this.lpf1, launchAccelSeed);
+          this.lpf2 = Math.max(this.lpf2, launchAccelSeed);
           this.pendingLaunchDv = 0;
           this.launchImpulseSec = 0;
+          this.omniLaunchSec = 0;
           this.holdQuietSec = 0;
           if (wasDocked) {
             this.resetSegmentMotionState();
@@ -799,12 +844,25 @@ export class RailFusionEngine {
           remainingAfterStep <= 5 &&
           this.hadBrakingThisSeg &&
           !handJitterGated &&
-          Math.abs(aFwd) < 0.12 &&
-          zuptState.rawVibrationMedian < 0.056
+          Math.abs(aFwd) < 0.14 &&
+          zuptState.rawVibrationMedian < 0.088
         ) {
           this.endPlatformQuietSec += dt;
         } else {
           this.endPlatformQuietSec = Math.max(0, this.endPlatformQuietSec - dt * 1.5);
+        }
+
+        // HVAC-proof low-speed stop timer (underground C951/R151 air-con compressors
+        // vibrate at ~0.080-0.092 m/s^2 even when completely parked at a platform!)
+        if (
+          !handJitterGated &&
+          this.v < 0.35 &&
+          aFwd > -0.18 &&
+          aFwd < 0.24
+        ) {
+          this.lowSpeedStillSec += dt;
+        } else {
+          this.lowSpeedStillSec = Math.max(0, this.lowSpeedStillSec - dt * 2.0);
         }
       }
 
@@ -822,7 +880,7 @@ export class RailFusionEngine {
           (useGyroGrav &&
             this.hadBrakingThisSeg &&
             (this.brakeRelQuietSec >= (this.brakeReleaseTriggered ? 0.35 : 1.4) ||
-              this.endPlatformQuietSec >= 4.0)))
+              this.endPlatformQuietSec >= 3.5)))
       ) {
         // Glided smoothly right onto the station platform centerline — dock cleanly!
         this.completeCurrentSegment();
@@ -837,6 +895,7 @@ export class RailFusionEngine {
         const readyToSnapFarStop =
           remainingAfterStep <= 1.2 ||
           zuptState.quietDurationSec >= 1.35 ||
+          (useGyroGrav && this.hadBrakingThisSeg && this.lowSpeedStillSec >= 1.5) ||
           remainingAfterStep > 220;
 
         const minSnapFrac = useGyroGrav ? 0.58 : 0.52;
@@ -869,6 +928,7 @@ export class RailFusionEngine {
     this.lastBrakeBurstSec = 0;
     this.timeSinceActiveBrakeSec = 999;
     this.endPlatformQuietSec = 0;
+    this.lowSpeedStillSec = 0;
     this.brakeDecelEst = this.lastUsingGyroGravity ? 0.55 : 0.85;
     this.brakeReleaseTriggered = false;
     this.brakeRelQuietSec = 0;
@@ -1078,6 +1138,7 @@ export class RailFusionEngine {
     this.yawSlowLpf = 0;
     this.latSlowLpf = 0;
     this.launchImpulseSec = 0;
+    this.omniLaunchSec = 0;
     this.pendingLaunchDv = 0;
     this.holdQuietSec = 0;
     this.postArrivalCooldownSec = this.lastUsingGyroGravity ? 3.0 : 1.6;

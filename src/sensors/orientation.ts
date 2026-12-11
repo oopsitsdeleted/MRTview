@@ -63,9 +63,9 @@ const SINGAPORE_GRAVITY = 9.7805;
  * still bounding slow multi-minute MEMS gyro drift.
  */
 const MOVING_GRAV_TAU_SEC = 110;
-const STARTUP_SETTLE_SEC = 0.85;
-const DELAY_BUFFER_TARGET_SEC = 0.9;
-const MAX_DELAY_BUFFER = 72;
+const STARTUP_SETTLE_SEC = 1.25;
+const DELAY_BUFFER_TARGET_SEC = 1.0;
+const MAX_DELAY_BUFFER = 76;
 
 function norm3(v: Vec3): Vec3 {
   const n = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -328,9 +328,22 @@ export class OrientationProcessor {
       const rn = Math.hypot(raw[0], raw[1], raw[2]);
 
       if (!this.gUnit) {
-        if (rn >= 6.0 && rn <= 14.0) {
+        if (hasLin) {
+          const osG: Vec3 = [
+            raw[0] - sample.ax,
+            raw[1] - sample.ay,
+            raw[2] - sample.az,
+          ];
+          const osGN = Math.hypot(osG[0], osG[1], osG[2]);
+          if (osGN >= 7.5 && osGN <= 12.0) {
+            this.gUnit = norm3(osG);
+            this.gMag = SINGAPORE_GRAVITY;
+            this.prevOmega = [wx, wy, wz];
+          }
+        }
+        if (!this.gUnit && rn >= 6.0 && rn <= 14.0) {
           this.gUnit = norm3(raw);
-          this.gMag = rn >= 8.8 && rn <= 10.8 ? rn : SINGAPORE_GRAVITY;
+          this.gMag = rn >= 9.4 && rn <= 10.2 ? rn : SINGAPORE_GRAVITY;
           this.prevOmega = [wx, wy, wz];
         }
       }
@@ -397,48 +410,66 @@ export class OrientationProcessor {
           this.settleRemainingSec = Math.max(this.settleRemainingSec, 0.25);
         }
         const settling = this.settleRemainingSec > 0;
-        if (dt > 0) {
+        // Only count down startup / post-arrival settling while the phone is reasonably
+        // steady so picking up the phone or tapping buttons at t=0..3s never freezes a
+        // 3-8 deg initial gravity error!
+        const calmForSettle =
+          !handJitter && wMag < 0.55 && Math.abs(rn - this.gMag) < 0.45;
+        if (dt > 0 && (calmForSettle || !isDocked)) {
           this.settleRemainingSec = Math.max(0, this.settleRemainingSec - dt);
         }
 
         // Complementary gravity update:
-        // (a) Fast startup / post-arrival re-leveling while docked
-        // (b) ~0.9 s delayed stationary ring buffer (zero departure-launch leakage!)
+        // (a) Fast startup / post-arrival re-leveling while docked (tau = 0.30 s)
+        // (b) ~1.0 s delayed gyro-rotated ring buffer while stationary (always clears
+        //     residual post-stop tilt without leaking real departure launch ramps!)
         // (c) Ultra-long tau = 110 s (165 s during strong accel/braking) while moving
         if (dt > 0 && rn >= 7.0 && rn <= 13.0) {
-          if (isDocked && settling && !handJitter && Math.abs(rn - this.gMag) < 0.6) {
-            const alpha = Math.min(0.25, dt / (0.45 + dt));
-            this.blendGravity(raw, rn, alpha, Math.min(0.08, dt * 0.5));
-          } else if (
-            isStationary &&
+          if (
+            isDocked &&
+            settling &&
             !handJitter &&
-            Math.abs(rn - this.gMag) < 0.35 &&
-            smoothOsMag < 0.16
+            wMag < 0.7 &&
+            Math.abs(rn - this.gMag) < 0.55
           ) {
-            this.delayBuf.push({ vec: [raw[0], raw[1], raw[2]], dt });
-            this.delayBufDurSec += dt;
-            while (
-              this.delayBuf.length > MAX_DELAY_BUFFER ||
-              (this.delayBufDurSec >= DELAY_BUFFER_TARGET_SEC &&
-                this.delayBuf.length > 1)
-            ) {
-              const old = this.delayBuf.shift()!;
-              this.delayBufDurSec = Math.max(0, this.delayBufDurSec - old.dt);
-              const on = Math.hypot(old.vec[0], old.vec[1], old.vec[2]);
-              if (on >= 8.5 && on <= 11.0) {
-                const alpha = Math.min(0.2, old.dt / (1.0 + old.dt));
-                this.blendGravity(
-                  old.vec,
-                  on,
-                  alpha,
-                  Math.min(0.05, old.dt * 0.3)
-                );
+            const alpha = Math.min(0.32, dt / (0.3 + dt));
+            const magAlpha =
+              Math.abs(rn - SINGAPORE_GRAVITY) < 0.28 ? Math.min(0.08, dt * 0.45) : 0;
+            this.blendGravity(raw, rn, alpha, magAlpha);
+          } else if (isStationary) {
+            // Flush delayed buffer ONLY when a clean calm-hand departure launch starts
+            const launchingNow =
+              isDocked &&
+              !settling &&
+              wMag < 0.45 &&
+              smoothOsMag > 0.24 &&
+              aHorizNorm > 0.28;
+            if (launchingNow) {
+              this.delayBuf.length = 0;
+              this.delayBufDurSec = 0;
+            } else if (!handJitter && wMag < 0.65 && Math.abs(rn - this.gMag) < 0.45) {
+              this.delayBuf.push({ vec: [raw[0], raw[1], raw[2]], dt });
+              this.delayBufDurSec += dt;
+              while (
+                this.delayBuf.length > MAX_DELAY_BUFFER ||
+                (this.delayBufDurSec >= DELAY_BUFFER_TARGET_SEC &&
+                  this.delayBuf.length > 1)
+              ) {
+                const old = this.delayBuf.shift()!;
+                this.delayBufDurSec = Math.max(0, this.delayBufDurSec - old.dt);
+                const on = Math.hypot(old.vec[0], old.vec[1], old.vec[2]);
+                if (on >= 8.8 && on <= 10.8) {
+                  // Pull firmly (tau = 0.75 s) so even a 2-3 deg post-arrival residual
+                  // wipes cleanly to 0 before the next departure!
+                  const alpha = Math.min(0.24, old.dt / (0.75 + old.dt));
+                  const magAlpha =
+                    Math.abs(on - SINGAPORE_GRAVITY) < 0.25
+                      ? Math.min(0.05, old.dt * 0.25)
+                      : 0;
+                  this.blendGravity(old.vec, on, alpha, magAlpha);
+                }
               }
             }
-          } else if (isDocked && smoothOsMag > 0.2) {
-            // Departure ramp starting — immediately discard recent samples
-            this.delayBuf.length = 0;
-            this.delayBufDurSec = 0;
           } else if (
             !isStationary &&
             !handJitter &&
