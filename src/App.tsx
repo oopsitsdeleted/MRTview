@@ -35,6 +35,7 @@ import {
   setStoredOneMapToken,
   type OverheadLandmarkResult,
 } from './services/onemap';
+import { buildM3ExpressiveTheme } from './styles/m3Theme';
 import { buildActiveRoute, sampleRoutePose } from './track/spline';
 import type { MrtNetworkData, RouteDirection } from './track/types';
 
@@ -100,6 +101,23 @@ export function App() {
     const line = NETWORK.lines.find((l) => l.id === lineId) || NETWORK.lines[0];
     return buildActiveRoute(line, stationCode, direction);
   }, [lineId, stationCode, direction]);
+
+  const m3Theme = useMemo(
+    () =>
+      buildM3ExpressiveTheme(
+        activeRoute.line.color,
+        theme === 'cyber-night'
+      ),
+    [activeRoute.line.color, theme]
+  );
+
+  // Sync mobile browser status bar / PWA chrome color with active M3 tonal surface
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', m3Theme.surfaceContainerHex);
+    }
+  }, [m3Theme.surfaceContainerHex]);
 
   // Persistent engine, simulator, landmark resolver, 60 Hz motion ref, and sensor manager refs
   const fusionRef = useRef<RailFusionEngine | null>(null);
@@ -468,7 +486,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="app-shell" data-theme={theme}>
+    <div className="app-shell" data-theme={theme} style={m3Theme.cssVars}>
       {mapProvider === 'google-3d' ? (
         <GoogleMap3DView
           route={activeRoute}

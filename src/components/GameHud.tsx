@@ -1,28 +1,3 @@
-import {
-  Activity,
-  ArrowRight,
-  Building2,
-  Compass,
-  FastForward,
-  HelpCircle,
-  Layers,
-  MapPin,
-  MapPinned,
-  Menu,
-  Moon,
-  Navigation,
-  Pause,
-  Play,
-  Radio,
-  RotateCcw,
-  Route,
-  SkipForward,
-  SlidersHorizontal,
-  Smartphone,
-  Sun,
-  Vibrate,
-  X,
-} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { CameraDirectorStatus, CameraMode } from '../map/MRTMapView';
 import type { MapProvider, VisualTheme } from '../map/styles';
@@ -34,6 +9,11 @@ import type {
 import type { OverheadLandmarkResult } from '../services/onemap';
 import { getRollingStockForLine } from '../track/spline';
 import type { ActiveRoute, MrtNetworkData, TrackPose } from '../track/types';
+import {
+  formatMotionPhaseLabel,
+  M3WavyProgress,
+  MaterialSymbol,
+} from './M3Expressive';
 
 export type TrackingMode = 'simulator' | 'live';
 
@@ -160,19 +140,25 @@ export function GameHud({
     }
     return list;
   }, [network, jumpLineFilter, jumpQuery]);
+
   const remainingM = Math.max(0, pose.segmentLengthM - pose.s);
   const progressPct = Math.max(0, Math.min(100, pose.progress * 100));
+  const isTrainMoving =
+    snapshot.speedKmh > 1.5 &&
+    (mode === 'live' || simPlaying) &&
+    snapshot.phase !== 'DOCKED' &&
+    snapshot.phase !== 'HOLDING';
 
-  // Bidirectional G-force bar (-1.4 to +1.4 m/s^2)
+  // Bidirectional G-force bar (-1.3 to +1.3 m/s^2)
   const normAccel = Math.max(-1, Math.min(1, snapshot.filteredAccelFwd / 1.3));
   const barWidthPct = Math.abs(normAccel) * 50;
   const barLeftPct = normAccel >= 0 ? 50 : 50 - barWidthPct;
   const barColor =
     normAccel >= 0.08
-      ? 'var(--good)'
+      ? 'var(--md-status-good)'
       : normAccel <= -0.08
-      ? 'var(--danger)'
-      : 'var(--accent)';
+      ? 'var(--md-sys-color-error)'
+      : 'var(--md-sys-color-primary)';
 
   const camLabel =
     cameraMode === 'street'
@@ -193,6 +179,22 @@ export function GameHud({
       : 'Vector AR';
 
   const rollingStock = getRollingStockForLine(pose.lineId);
+  const phaseLabel = formatMotionPhaseLabel(
+    snapshot.phase,
+    snapshot.routeCompleted,
+    snapshot.dwellCountdownSec
+  );
+
+  const phaseIcon =
+    snapshot.phase === 'LAUNCHING'
+      ? 'bolt'
+      : snapshot.phase === 'CRUISING'
+      ? 'speed'
+      : snapshot.phase === 'BRAKING'
+      ? 'compress'
+      : snapshot.phase === 'HOLDING'
+      ? 'pause_circle'
+      : 'train';
 
   return (
     <div className="hud-layer">
@@ -205,18 +207,18 @@ export function GameHud({
               style={{ backgroundColor: pose.lineColor }}
               title={`${rollingStock.model} (${rollingStock.carCount}-car trainset)`}
             >
-              <Route size={12} />
+              <MaterialSymbol name="directions_subway" size={14} filled />
               {pose.lineId} · {rollingStock.carCount}C
             </span>
             <span className={`mode-chip ${mode === 'live' ? 'live' : ''}`}>
               {mode === 'live' ? (
                 <>
-                  <Radio size={11} />
+                  <MaterialSymbol name="sensors" size={13} filled />
                   LIVE IMU · NO GPS
                 </>
               ) : (
                 <>
-                  <Activity size={11} />
+                  <MaterialSymbol name="motion_photos_auto" size={13} filled />
                   SIMULATOR {simTimeScale}x
                 </>
               )}
@@ -228,7 +230,11 @@ export function GameHud({
               <span className="station-from">
                 {pose.fromStation.code} {pose.fromStation.name}
               </span>
-              <ArrowRight size={13} style={{ flexShrink: 0, opacity: 0.65 }} />
+              <MaterialSymbol
+                name="arrow_forward"
+                size={15}
+                style={{ opacity: 0.6 }}
+              />
               <span className="station-to">
                 {pose.toStation.code} {pose.toStation.name}
               </span>
@@ -236,39 +242,42 @@ export function GameHud({
             <span className="dist-countdown">{formatDistance(remainingM)}</span>
           </div>
 
-          <div className="segment-progress-track">
-            <div
-              className="segment-progress-fill"
-              style={{
-                width: `${progressPct}%`,
-                background: `linear-gradient(90deg, ${pose.lineColor}, ${pose.accentColor})`,
-              }}
-            />
-          </div>
+          {/* Official Material 3 Expressive Wavy Linear Progress Indicator */}
+          <M3WavyProgress
+            progressPct={progressPct}
+            active={isTrainMoving}
+            color={pose.lineColor}
+          />
 
           <div className="overhead-banner">
             <div className="overhead-main">
-              <MapPin size={12} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-              <span className="overhead-label">Above:</span>
+              <MaterialSymbol
+                name="location_on"
+                size={15}
+                filled
+                style={{ color: 'var(--md-sys-color-primary)' }}
+              />
+              <span className="overhead-label">Above</span>
               <span className="overhead-name" title={landmark.tagline}>
                 {landmark.name}
               </span>
             </div>
-              <span className="depth-tag">
-                {pose.depthM > 0 ? `-${pose.depthM}m` : 'ELEVATED'}
-              </span>
+            <span className="depth-tag">
+              {pose.depthM > 0 ? `-${pose.depthM}m` : 'ELEVATED'}
+            </span>
           </div>
 
           <div className="zone-banner hide-mobile">
-            <Building2
-              size={11}
-              style={{ color: districtZone.badgeColor, flexShrink: 0 }}
+            <MaterialSymbol
+              name="location_city"
+              size={14}
+              style={{ color: districtZone.badgeColor }}
             />
             <span className="zone-name">{districtZone.name}</span>
           </div>
         </div>
 
-        {/* MOBILE COMPACT TOP-RIGHT ACTIONS (ONLY 2 BUTTONS SO 3D VIEW GETS FRONT-ROW SEAT!) */}
+        {/* MOBILE COMPACT TOP-RIGHT FLOATING PILL (ONLY 2 BUTTONS SO 3D VIEW STAYS OPEN!) */}
         <div className="mobile-top-actions">
           <button
             className={`hud-btn ${
@@ -279,19 +288,36 @@ export function GameHud({
             onClick={onToggleMapProvider}
             title="Switch 3D view mode"
           >
-            <Layers size={14} />
-            <span>{mapProvider === 'google-3d' ? '3D' : mapProvider === 'satellite-3d' ? 'Sat' : mapProvider === 'onemap-hd' ? '1Map' : 'Vec'}</span>
+            <MaterialSymbol
+              name="layers"
+              size={17}
+              filled={
+                mapProvider === 'google-3d' || mapProvider === 'satellite-3d'
+              }
+            />
+            <span>
+              {mapProvider === 'google-3d'
+                ? '3D'
+                : mapProvider === 'satellite-3d'
+                ? 'Sat'
+                : mapProvider === 'onemap-hd'
+                ? '1Map'
+                : 'Vec'}
+            </span>
           </button>
           <button
-            className={`hud-btn ${mobileMenuOpen ? 'active' : ''}`}
+            className={`hud-btn icon-only ${mobileMenuOpen ? 'active' : ''}`}
             onClick={() => setMobileMenuOpen((o) => !o)}
             aria-label="Toggle controls menu"
           >
-            {mobileMenuOpen ? <X size={15} /> : <Menu size={15} />}
+            <MaterialSymbol
+              name={mobileMenuOpen ? 'close' : 'menu'}
+              size={19}
+            />
           </button>
         </div>
 
-        {/* TOP-RIGHT QUICK TOOLBAR (ALWAYS VISIBLE ON DESKTOP, CLEAN DROPDOWN ON MOBILE) */}
+        {/* TOP-RIGHT M3 EXPRESSIVE FLOATING TOOLBAR */}
         <div className={`hud-toolbar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
           <button
             className="hud-btn"
@@ -301,7 +327,7 @@ export function GameHud({
             }}
             title="Quick Start Guide & 1-Shot Nearby MRT Detector"
           >
-            <HelpCircle size={14} />
+            <MaterialSymbol name="explore" size={17} />
             <span>Start</span>
           </button>
 
@@ -313,7 +339,7 @@ export function GameHud({
             }}
             title="Choose MRT line, station & sensor mode"
           >
-            <Route size={14} />
+            <MaterialSymbol name="alt_route" size={17} />
             <span>Route</span>
           </button>
 
@@ -325,10 +351,12 @@ export function GameHud({
             }}
             title="Toggle Night / Daylight lighting"
           >
-            {theme === 'cyber-night' ? <Moon size={14} /> : <Sun size={14} />}
-            <span>
-              {theme === 'cyber-night' ? 'Night' : 'Daylight'}
-            </span>
+            <MaterialSymbol
+              name={theme === 'cyber-night' ? 'dark_mode' : 'light_mode'}
+              size={17}
+              filled
+            />
+            <span>{theme === 'cyber-night' ? 'Night' : 'Daylight'}</span>
           </button>
 
           <button
@@ -340,7 +368,13 @@ export function GameHud({
             onClick={onToggleMapProvider}
             title="Switch between Satellite AR (free), Google Real 3D (photo-textured), OneMap HD, and Vector AR"
           >
-            <Layers size={14} />
+            <MaterialSymbol
+              name="layers"
+              size={17}
+              filled={
+                mapProvider === 'google-3d' || mapProvider === 'satellite-3d'
+              }
+            />
             <span>{providerLabel}</span>
           </button>
 
@@ -352,11 +386,15 @@ export function GameHud({
             }}
             title="Cycle Camera: Street 3D (Low) / Chase 3D / Diorama / Free Orbit"
           >
-            {cameraMode === 'street' || cameraMode === 'chase' ? (
-              <Navigation size={14} />
-            ) : (
-              <Compass size={14} />
-            )}
+            <MaterialSymbol
+              name={
+                cameraMode === 'street' || cameraMode === 'chase'
+                  ? 'navigation'
+                  : '3d_rotation'
+              }
+              size={17}
+              filled={cameraMode !== 'free'}
+            />
             <span>{camLabel}</span>
           </button>
 
@@ -368,7 +406,7 @@ export function GameHud({
             }}
             title="Live IMU Sensor Fusion Telemetry & Settings"
           >
-            <SlidersHorizontal size={14} />
+            <MaterialSymbol name="tune" size={17} filled={debugOpen} />
             <span>IMU</span>
           </button>
         </div>
@@ -377,25 +415,37 @@ export function GameHud({
       {/* LIVE SENSOR PERMISSION PROMPT BANNER */}
       {mode === 'live' && !sensorStatus.active && (
         <div className="hud-card sensor-alert-banner">
-          <Smartphone size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <MaterialSymbol
+            name="smartphone"
+            size={22}
+            filled
+            style={{ color: 'var(--md-sys-color-primary)' }}
+          />
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, marginBottom: 2 }}>
+            <div
+              style={{
+                fontFamily: 'var(--md-ref-typeface-brand)',
+                fontWeight: 750,
+                marginBottom: 2,
+              }}
+            >
               Enable Phone Motion Sensors (Zero GPS)
             </div>
-            <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>
+            <div style={{ opacity: 0.85, fontSize: 11.5 }}>
               {sensorStatus.errorMessage ||
                 'Tap Enable to stream accelerometer & gyroscope data. Keep the phone steady as the train departs to auto-lock the track axis.'}
             </div>
           </div>
           <button className="hud-btn primary" onClick={onLiveStartSensors}>
-            Enable IMU
+            <MaterialSymbol name="sensors" size={16} filled />
+            <span>Enable IMU</span>
           </button>
         </div>
       )}
 
       {/* BOTTOM ROW */}
       <div className="hud-bottom">
-        {/* SPEEDOMETER & G-METER */}
+        {/* M3 EXPRESSIVE SPEEDOMETER & G-METER */}
         <div className="hud-card gauge-card">
           <div className="speed-row">
             <div className="speed-value-wrap">
@@ -407,11 +457,8 @@ export function GameHud({
 
             <div className="phase-badges">
               <span className={`phase-pill ${snapshot.phase}`}>
-                {snapshot.routeCompleted
-                  ? 'TERMINUS'
-                  : snapshot.phase === 'DOCKED' && snapshot.dwellCountdownSec !== null && snapshot.dwellCountdownSec > 0.2
-                  ? `DOCKED ${Math.ceil(snapshot.dwellCountdownSec)}s`
-                  : snapshot.phase}
+                <MaterialSymbol name={phaseIcon} size={13} filled />
+                <span>{phaseLabel}</span>
               </span>
               {snapshot.curveLockActive && (
                 <span className="sub-pill curve">CURVE LOCK</span>
@@ -469,7 +516,7 @@ export function GameHud({
           </div>
         </div>
 
-        {/* TACTILE CONTROLS DOCK */}
+        {/* M3 EXPRESSIVE FLOATING ACTION DOCK */}
         <div className="controls-dock">
           {jumpOpen && (
             <div
@@ -478,14 +525,21 @@ export function GameHud({
               aria-label="Jump to Any MRT Station"
             >
               <div className="jump-popover-header">
-                <span>Jump to Any SG MRT Station</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <MaterialSymbol
+                    name="pin_drop"
+                    size={18}
+                    filled
+                    style={{ color: 'var(--md-sys-color-primary)' }}
+                  />
+                  Jump to Any SG MRT Station
+                </span>
                 <button
-                  className="hud-btn"
-                  style={{ padding: '3px 6px' }}
+                  className="hud-btn icon-only tonal"
                   onClick={() => setJumpOpen(false)}
                   aria-label="Close station jump"
                 >
-                  <X size={13} />
+                  <MaterialSymbol name="close" size={17} />
                 </button>
               </div>
 
@@ -502,10 +556,16 @@ export function GameHud({
                 {network.lines.map((line) => (
                   <button
                     key={line.id}
-                    className={`jump-line-tab ${jumpLineFilter === line.id ? 'active' : ''}`}
+                    className={`jump-line-tab ${
+                      jumpLineFilter === line.id ? 'active' : ''
+                    }`}
                     style={
                       jumpLineFilter === line.id
-                        ? { backgroundColor: line.color, color: '#fff', borderColor: line.color }
+                        ? {
+                            backgroundColor: line.color,
+                            color: '#fff',
+                            borderColor: line.color,
+                          }
                         : undefined
                     }
                     onClick={() => {
@@ -518,13 +578,20 @@ export function GameHud({
                 ))}
               </div>
 
-              <input
-                type="text"
-                className="hud-input jump-search-input"
-                placeholder="Search station (e.g. Jurong, Changi, Orchard)…"
-                value={jumpQuery}
-                onChange={(e) => setJumpQuery(e.target.value)}
-              />
+              <div className="jump-search-wrap">
+                <MaterialSymbol
+                  name="search"
+                  size={17}
+                  className="jump-search-icon"
+                />
+                <input
+                  type="text"
+                  className="hud-input jump-search-input"
+                  placeholder="Search station (e.g. Jurong, Changi, Orchard)…"
+                  value={jumpQuery}
+                  onChange={(e) => setJumpQuery(e.target.value)}
+                />
+              </div>
 
               <div className="jump-station-list">
                 {allJumpStations.map((st) => {
@@ -565,76 +632,116 @@ export function GameHud({
           )}
 
           {mode === 'simulator' ? (
-            <div className="controls-row">
-              <button className="hud-btn primary" onClick={onSimTogglePlay}>
-                {simPlaying ? <Pause size={14} /> : <Play size={14} />}
+            <div className="m3-floating-dock">
+              <button
+                className={`hud-btn primary m3-fab-morph ${
+                  !simPlaying ? 'is-paused' : ''
+                }`}
+                onClick={onSimTogglePlay}
+              >
+                <MaterialSymbol
+                  name={simPlaying ? 'pause' : 'play_arrow'}
+                  size={19}
+                  filled
+                />
                 <span className="hide-sm">{simPlaying ? 'Pause' : 'Ride'}</span>
               </button>
-              <button className="hud-btn hide-mobile" onClick={onSimCycleSpeed}>
-                <FastForward size={14} />
-                <span>{simTimeScale}x</span>
-              </button>
-              <button
-                className={`hud-btn ${jumpOpen ? 'active' : ''}`}
-                onClick={() => setJumpOpen((o) => !o)}
-                title="Jump directly to any MRT station on this line"
-              >
-                <MapPinned size={14} />
-                <span className="hide-sm">Jump Stn</span>
-              </button>
-              <button
-                className="hud-btn warn hide-mobile"
-                onClick={onSimShakeTest}
-                title="Inject 2 seconds of simulated hand-shake jitter to test outlier gating"
-              >
-                <Vibrate size={14} />
-                <span className="hide-sm">Shake</span>
-              </button>
-              <button
-                className="hud-btn"
-                onClick={onSimSkipStation}
-                title="Jump to next station platform"
-              >
-                <SkipForward size={14} />
-                <span className="hide-sm">Next</span>
-              </button>
+
+              <div className="m3-connected-group">
+                <button
+                  className="hud-btn hide-mobile"
+                  onClick={onSimCycleSpeed}
+                  title="Cycle simulation speed (1x / 2x / 4x)"
+                >
+                  <MaterialSymbol name="fast_forward" size={17} filled />
+                  <span>{simTimeScale}x</span>
+                </button>
+                <button
+                  className={`hud-btn ${jumpOpen ? 'active' : ''}`}
+                  onClick={() => setJumpOpen((o) => !o)}
+                  title="Jump directly to any MRT station on this line"
+                >
+                  <MaterialSymbol
+                    name="pin_drop"
+                    size={17}
+                    filled={jumpOpen}
+                  />
+                  <span className="hide-sm">Jump Stn</span>
+                </button>
+                <button
+                  className="hud-btn warn hide-mobile"
+                  onClick={onSimShakeTest}
+                  title="Inject 2 seconds of simulated hand-shake jitter to test outlier gating"
+                >
+                  <MaterialSymbol name="vibration" size={17} />
+                  <span className="hide-sm">Shake</span>
+                </button>
+                <button
+                  className="hud-btn"
+                  onClick={onSimSkipStation}
+                  title="Jump to next station platform"
+                >
+                  <MaterialSymbol name="skip_next" size={18} filled />
+                  <span className="hide-sm">Next</span>
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="controls-row">
+            <div className="m3-floating-dock">
               {snapshot.phase === 'DOCKED' && (
-                <button className="hud-btn primary" onClick={onLiveDepart}>
-                  <Play size={14} />
+                <button
+                  className="hud-btn primary m3-fab-morph"
+                  onClick={onLiveDepart}
+                >
+                  <MaterialSymbol name="play_arrow" size={19} filled />
                   <span>Go</span>
                 </button>
               )}
-              <button
-                className={`hud-btn ${jumpOpen ? 'active' : ''}`}
-                onClick={() => setJumpOpen((o) => !o)}
-                title="Snap to any MRT station on this line"
-              >
-                <MapPinned size={14} />
-                <span className="hide-sm">Jump</span>
-              </button>
-              <button className="hud-btn" onClick={onLiveSnapStation} title="Snap to next station">
-                <SkipForward size={14} />
-                <span className="hide-sm">Snap Next</span>
-              </button>
-              <button
-                className={`hud-btn ${snapshot.manualHold ? 'warn' : ''}`}
-                onClick={onLiveToggleHold}
-                title="Pause/resume during tunnel signal hold"
-              >
-                <Pause size={14} />
-                <span className="hide-sm">{snapshot.manualHold ? 'Resume' : 'Hold'}</span>
-              </button>
-              <button
-                className="hud-btn hide-mobile"
-                onClick={onLiveRecalibrateAxis}
-                title="Re-learn phone orientation on next train acceleration"
-              >
-                <RotateCcw size={14} />
-                <span className="hide-sm">Recal Axis</span>
-              </button>
+
+              <div className="m3-connected-group">
+                <button
+                  className={`hud-btn ${jumpOpen ? 'active' : ''}`}
+                  onClick={() => setJumpOpen((o) => !o)}
+                  title="Snap to any MRT station on this line"
+                >
+                  <MaterialSymbol
+                    name="pin_drop"
+                    size={17}
+                    filled={jumpOpen}
+                  />
+                  <span className="hide-sm">Jump</span>
+                </button>
+                <button
+                  className="hud-btn"
+                  onClick={onLiveSnapStation}
+                  title="Snap to next station"
+                >
+                  <MaterialSymbol name="skip_next" size={18} filled />
+                  <span className="hide-sm">Snap Next</span>
+                </button>
+                <button
+                  className={`hud-btn ${snapshot.manualHold ? 'warn' : ''}`}
+                  onClick={onLiveToggleHold}
+                  title="Pause/resume during tunnel signal hold"
+                >
+                  <MaterialSymbol
+                    name={snapshot.manualHold ? 'play_arrow' : 'pause'}
+                    size={17}
+                    filled
+                  />
+                  <span className="hide-sm">
+                    {snapshot.manualHold ? 'Resume' : 'Hold'}
+                  </span>
+                </button>
+                <button
+                  className="hud-btn hide-mobile"
+                  onClick={onLiveRecalibrateAxis}
+                  title="Re-learn phone orientation on next train acceleration"
+                >
+                  <MaterialSymbol name="restart_alt" size={17} />
+                  <span className="hide-sm">Recal Axis</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

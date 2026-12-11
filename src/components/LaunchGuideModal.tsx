@@ -1,14 +1,3 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Compass,
-  Loader2,
-  MapPin,
-  Play,
-  Radio,
-  RefreshCw,
-  X,
-} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   evaluateStationLockout,
@@ -19,6 +8,11 @@ import {
 } from '../services/stationLocator';
 import type { MrtNetworkData, RouteDirection } from '../track/types';
 import type { TrackingMode } from './GameHud';
+import {
+  M3ExpressiveBadge,
+  M3LoadingIndicator,
+  MaterialSymbol,
+} from './M3Expressive';
 
 interface LaunchGuideModalProps {
   network: MrtNetworkData;
@@ -35,9 +29,8 @@ interface LaunchGuideModalProps {
 }
 
 /**
- * Single-page first-launch guide + one-shot averaged location station detector.
- * All instructions, nearby MRT station selection, interchange line choice,
- * direction choice, and mid-tunnel lockout live on ONE clean page.
+ * Single-page first-launch guide + one-shot averaged location station detector,
+ * styled with Material 3 Expressive shapes, tonal containers, and Material Symbols Rounded.
  */
 export function LaunchGuideModal({
   network,
@@ -146,70 +139,108 @@ export function LaunchGuideModal({
         role="dialog"
         aria-label="MRTview Quick Start Guide"
       >
-        <div className="sheet-header" style={{ marginBottom: 10 }}>
-          <div>
-            <h2 className="sheet-title">MRTview · Underground 3D Tracker</h2>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Zero-GPS live tracking using phone motion sensors along Singapore MRT tracks
+        <div className="m3-drag-handle" aria-hidden="true" />
+        <div className="sheet-header" style={{ marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <M3ExpressiveBadge
+              variant="cookie12"
+              size={40}
+              fill="var(--md-sys-color-primary-container)"
+              color="var(--md-sys-color-on-primary-container)"
+            >
+              <MaterialSymbol name="directions_subway" size={20} filled />
+            </M3ExpressiveBadge>
+            <div>
+              <h2 className="sheet-title">MRTview · Underground 3D</h2>
+              <div className="sheet-subtitle">
+                Zero-GPS live tracking using phone motion sensors along Singapore MRT tracks
+              </div>
             </div>
           </div>
-          <button className="hud-btn" onClick={onDismiss} aria-label="Close guide">
-            <X size={16} />
+          <button
+            className="hud-btn icon-only tonal"
+            onClick={onDismiss}
+            aria-label="Close guide"
+          >
+            <MaterialSymbol name="close" size={18} />
           </button>
         </div>
 
-        {/* COMPACT 3-STEP INSTRUCTIONS (ALL ON ONE PAGE) */}
+        {/* COMPACT 3-STEP INSTRUCTIONS WITH M3 EXPRESSIVE SHAPE BADGES */}
         <div className="guide-steps-strip">
           <div className="guide-step">
-            <span className="guide-step-num">1</span>
+            <M3ExpressiveBadge
+              variant="cookie12"
+              size={26}
+              fill="var(--md-sys-color-primary)"
+              color="var(--md-sys-color-on-primary)"
+            >
+              <span style={{ fontSize: 12 }}>1</span>
+            </M3ExpressiveBadge>
             <span>
-              <strong>Start when stopped</strong> at an MRT station platform & hold phone steady
+              <strong>Start when stopped</strong> at an MRT station platform &amp; hold phone steady
             </span>
           </div>
           <div className="guide-step">
-            <span className="guide-step-num">2</span>
+            <M3ExpressiveBadge
+              variant="softBurst"
+              size={26}
+              fill="var(--md-sys-color-secondary-container)"
+              color="var(--md-sys-color-on-secondary-container)"
+            >
+              <span style={{ fontSize: 12 }}>2</span>
+            </M3ExpressiveBadge>
             <span>
               <strong>Pick your station</strong> (1-shot location check or manual list)
             </span>
           </div>
           <div className="guide-step">
-            <span className="guide-step-num">3</span>
+            <M3ExpressiveBadge
+              variant="clover4"
+              size={26}
+              fill="var(--md-sys-color-tertiary-container)"
+              color="var(--md-sys-color-on-tertiary-container)"
+            >
+              <span style={{ fontSize: 12 }}>3</span>
+            </M3ExpressiveBadge>
             <span>
               <strong>Choose line</strong> (if interchange) &amp; <strong>direction</strong>, then ride!
             </span>
           </div>
         </div>
-        <div
-          style={{
-            fontSize: 10.5,
-            color: 'var(--text-muted)',
-            marginTop: 6,
-            lineHeight: 1.4,
-          }}
-        >
-          Tip: <strong>Satellite AR</strong> runs 100% free with zero API key. Tap{' '}
-          <strong>Satellite AR → Real 3D</strong> in the top bar to enable photo-textured
-          Google 3D Singapore using a free <strong>Maps Demo Key</strong> or Google Cloud
-          key (1,000 free loads/mo).
+
+        <div className="guide-tip-box">
+          <MaterialSymbol
+            name="tips_and_updates"
+            size={16}
+            filled
+            style={{ color: 'var(--md-sys-color-primary)', marginTop: 1 }}
+          />
+          <span>
+            <strong>Satellite AR</strong> runs 100% free with zero API key. Tap{' '}
+            <strong>Satellite AR → Real 3D</strong> in the top bar for photo-textured
+            Google 3D Singapore using a free <strong>Maps Demo Key</strong> or Google Cloud
+            key (1,000 free loads/mo).
+          </span>
         </div>
 
         {/* ONE-SHOT AVERAGED LOCATION CHECK */}
-        <div className="sheet-section" style={{ marginTop: 12 }}>
+        <div className="sheet-section" style={{ marginTop: 14 }}>
           <div className="detect-row">
             <button
-              className="hud-btn primary"
-              style={{ flex: 1, justifyContent: 'center' }}
+              className="hud-btn tonal"
+              style={{ flex: 1, padding: '11px 14px', fontSize: 13 }}
               onClick={() => void handleDetectLocationOnce()}
               disabled={locating}
             >
               {locating ? (
                 <>
-                  <Loader2 size={14} className="spin" />
+                  <M3LoadingIndicator size={20} />
                   <span>Averaging Location (~2.5s)…</span>
                 </>
               ) : (
                 <>
-                  <Compass size={14} />
+                  <MaterialSymbol name="my_location" size={18} filled />
                   <span>Detect Nearby MRT (1-Shot Location)</span>
                 </>
               )}
@@ -219,21 +250,21 @@ export function LaunchGuideModal({
           {/* LOCKOUT NOTICE WHEN IN-BETWEEN STATIONS OR MOVING */}
           {lockout && lockout.lockedOut && (
             <div className="lockout-box">
-              <AlertTriangle size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
+              <MaterialSymbol name="warning" size={20} filled />
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 12 }}>
+                <div style={{ fontWeight: 750, fontSize: 12.5 }}>
                   Wait Until Stopped at an MRT Station
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 2 }}>
                   {lockout.message}
                 </div>
               </div>
               <button
-                className="hud-btn warn"
-                style={{ padding: '6px 9px' }}
+                className="hud-btn primary"
+                style={{ padding: '7px 11px' }}
                 onClick={() => void handleDetectLocationOnce()}
               >
-                <RefreshCw size={12} />
+                <MaterialSymbol name="refresh" size={15} />
                 <span>Retry</span>
               </button>
             </div>
@@ -241,13 +272,20 @@ export function LaunchGuideModal({
 
           {lockout && !lockout.lockedOut && (
             <div className="detect-ok-box">
-              <CheckCircle2 size={14} style={{ flexShrink: 0, color: 'var(--good)' }} />
+              <MaterialSymbol name="check_circle" size={18} filled />
               <span>{lockout.message}</span>
             </div>
           )}
 
           {locateError && (
-            <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 6 }}>
+            <div
+              style={{
+                fontSize: 11.5,
+                color: 'var(--md-status-warn)',
+                marginTop: 7,
+                fontWeight: 600,
+              }}
+            >
               {locateError}
             </div>
           )}
@@ -268,7 +306,12 @@ export function LaunchGuideModal({
                     className={`nearby-item ${isSelected ? 'selected' : ''}`}
                     onClick={() => handleSelectNearbyGroup(grp)}
                   >
-                    <MapPin size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                    <MaterialSymbol
+                      name="location_on"
+                      size={17}
+                      filled={isSelected}
+                      style={{ color: 'var(--md-sys-color-primary)' }}
+                    />
                     <span style={{ fontWeight: 700, flex: 1 }}>{grp.name}</span>
                     <span className="nearby-lines">
                       {grp.lines.map((l) => (
@@ -289,7 +332,7 @@ export function LaunchGuideModal({
           )}
         </div>
 
-        {/* STATION, INTERCHANGE LINE & DIRECTION SELECTORS (SAME PAGE!) */}
+        {/* STATION, INTERCHANGE LINE & DIRECTION SELECTORS */}
         <div className="sheet-section">
           <div className="field-row">
             <div>
@@ -337,8 +380,8 @@ export function LaunchGuideModal({
 
           {/* INTERCHANGE LINE PICKER PILLS */}
           {interchangeOptions.length > 1 && (
-            <div style={{ marginTop: 8 }}>
-              <span className="sheet-label" style={{ marginBottom: 4 }}>
+            <div style={{ marginTop: 10 }}>
+              <span className="sheet-label" style={{ marginBottom: 5 }}>
                 Interchange Station — Which Line Are You Boarding?
               </span>
               <div className="interchange-row">
@@ -371,26 +414,36 @@ export function LaunchGuideModal({
           )}
 
           {/* DIRECTION PICKER */}
-          <div style={{ marginTop: 9 }}>
-            <span className="sheet-label" style={{ marginBottom: 5 }}>
+          <div style={{ marginTop: 11 }}>
+            <span className="sheet-label" style={{ marginBottom: 6 }}>
               Train Direction
             </span>
             <div className="segmented-toggle">
               <button
                 className={`seg-option ${direction === 'forward' ? 'selected' : ''}`}
-                style={{ padding: '8px 10px' }}
+                style={{ padding: '10px 12px' }}
                 onClick={() => setDirection('forward')}
               >
-                <div className="seg-option-title" style={{ fontSize: 12 }}>
+                <div className="seg-option-title" style={{ fontSize: 12.5 }}>
+                  <MaterialSymbol
+                    name="arrow_forward"
+                    size={16}
+                    filled={direction === 'forward'}
+                  />
                   {forwardLabel}
                 </div>
               </button>
               <button
                 className={`seg-option ${direction === 'reverse' ? 'selected' : ''}`}
-                style={{ padding: '8px 10px' }}
+                style={{ padding: '10px 12px' }}
                 onClick={() => setDirection('reverse')}
               >
-                <div className="seg-option-title" style={{ fontSize: 12 }}>
+                <div className="seg-option-title" style={{ fontSize: 12.5 }}>
+                  <MaterialSymbol
+                    name="arrow_back"
+                    size={16}
+                    filled={direction === 'reverse'}
+                  />
                   {reverseLabel}
                 </div>
               </button>
@@ -402,13 +455,7 @@ export function LaunchGuideModal({
         <div className="guide-actions-row">
           <button
             className="hud-btn primary"
-            style={{
-              flex: 1,
-              justifyContent: 'center',
-              padding: '11px',
-              opacity: isLockedOut ? 0.45 : 1,
-              cursor: isLockedOut ? 'not-allowed' : 'pointer',
-            }}
+            style={{ flex: 1, padding: '12px 16px', fontSize: 13.5 }}
             disabled={isLockedOut}
             onClick={() =>
               onStart({
@@ -419,7 +466,7 @@ export function LaunchGuideModal({
               })
             }
           >
-            <Radio size={15} />
+            <MaterialSymbol name="sensors" size={18} filled />
             <span>
               {isLockedOut
                 ? 'Locked (Wait for Station Stop)'
@@ -428,8 +475,8 @@ export function LaunchGuideModal({
           </button>
 
           <button
-            className="hud-btn"
-            style={{ justifyContent: 'center', padding: '11px 14px' }}
+            className="hud-btn tonal"
+            style={{ padding: '12px 16px', fontSize: 13.5 }}
             onClick={() =>
               onStart({
                 lineId,
@@ -439,7 +486,7 @@ export function LaunchGuideModal({
               })
             }
           >
-            <Play size={14} />
+            <MaterialSymbol name="play_arrow" size={18} filled />
             <span>Try Simulator</span>
           </button>
         </div>

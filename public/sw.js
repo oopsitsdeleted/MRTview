@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'mrtview-static-v5';
-const TILE_CACHE = 'mrtview-tiles-v5';
+const STATIC_CACHE = 'mrtview-static-v6';
+const TILE_CACHE = 'mrtview-tiles-v6';
 const MAX_TILE_ENTRIES = 400;
 
 self.addEventListener('install', (event) => {

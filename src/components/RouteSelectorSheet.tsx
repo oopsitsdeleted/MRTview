@@ -1,7 +1,7 @@
-import { Activity, Radio, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import type { MrtNetworkData, RouteDirection } from '../track/types';
 import type { TrackingMode } from './GameHud';
+import { MaterialSymbol } from './M3Expressive';
 
 interface RouteSelectorSheetProps {
   network: MrtNetworkData;
@@ -99,24 +99,47 @@ export function RouteSelectorSheet({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="sheet-panel"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label="Configure Underground MRT Trip"
+      >
+        <div className="m3-drag-handle" aria-hidden="true" />
         <div className="sheet-header">
-          <h2 className="sheet-title">Configure Underground MRT Trip</h2>
-          <button className="hud-btn" onClick={onClose} aria-label="Close">
-            <X size={16} />
+          <div>
+            <h2 className="sheet-title">Configure MRT Trip</h2>
+            <div className="sheet-subtitle">
+              Pick a Singapore MRT line — the Material You palette adapts to your trainset
+            </div>
+          </div>
+          <button
+            className="hud-btn icon-only tonal"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <MaterialSymbol name="close" size={18} />
           </button>
         </div>
 
         {/* TRACKING MODE */}
         <div className="sheet-section">
-          <span className="sheet-label">Tracking Input (Zero GPS)</span>
+          <span className="sheet-label">
+            <MaterialSymbol name="sensors" size={14} />
+            Tracking Input (Zero GPS)
+          </span>
           <div className="segmented-toggle">
             <button
               className={`seg-option ${mode === 'simulator' ? 'selected' : ''}`}
               onClick={() => setMode('simulator')}
             >
               <div className="seg-option-title">
-                <Activity size={14} style={{ color: 'var(--accent)' }} />
+                <MaterialSymbol
+                  name="motion_photos_auto"
+                  size={18}
+                  filled={mode === 'simulator'}
+                  style={{ color: 'var(--md-sys-color-primary)' }}
+                />
                 Virtual Train Simulator
               </div>
               <div className="seg-option-sub">
@@ -128,7 +151,12 @@ export function RouteSelectorSheet({
               onClick={() => setMode('live')}
             >
               <div className="seg-option-title">
-                <Radio size={14} style={{ color: 'var(--good)' }} />
+                <MaterialSymbol
+                  name="sensors"
+                  size={18}
+                  filled={mode === 'live'}
+                  style={{ color: 'var(--md-status-good)' }}
+                />
                 Live Phone Sensors
               </div>
               <div className="seg-option-sub">
@@ -141,7 +169,7 @@ export function RouteSelectorSheet({
         {/* SCENIC ONE-TAP PRESETS */}
         <div className="sheet-section">
           <span className="sheet-label">
-            <Sparkles size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+            <MaterialSymbol name="auto_awesome" size={14} filled />
             Quick Scenic Underground Runs
           </span>
           <div className="preset-grid">
@@ -173,7 +201,10 @@ export function RouteSelectorSheet({
 
         {/* MRT LINE PICKER */}
         <div className="sheet-section">
-          <span className="sheet-label">Singapore Underground MRT Line</span>
+          <span className="sheet-label">
+            <MaterialSymbol name="directions_subway" size={14} filled />
+            Singapore MRT Line
+          </span>
           <div className="line-grid">
             {network.lines.map((line) => (
               <button
@@ -188,16 +219,13 @@ export function RouteSelectorSheet({
                   style={{ backgroundColor: line.color }}
                 />
                 <span>{line.shortName}</span>
+                {line.id === selectedLine.id && (
+                  <MaterialSymbol name="check" size={15} />
+                )}
               </button>
             ))}
           </div>
-          <div
-            style={{
-              fontSize: 11,
-              color: 'var(--text-secondary)',
-              marginTop: 6,
-            }}
-          >
+          <div className="drawer-helper-text">
             {selectedLine.name} — {selectedLine.description}
           </div>
         </div>
@@ -239,7 +267,7 @@ export function RouteSelectorSheet({
 
         <button
           className="hud-btn primary"
-          style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+          style={{ width: '100%', padding: '13px 16px', fontSize: 14 }}
           onClick={() =>
             onApply({
               lineId: selectedLine.id,
@@ -249,7 +277,8 @@ export function RouteSelectorSheet({
             })
           }
         >
-          Launch 3D Underground Viewer
+          <MaterialSymbol name="rocket_launch" size={18} filled />
+          <span>Launch 3D Underground Viewer</span>
         </button>
       </div>
     </div>

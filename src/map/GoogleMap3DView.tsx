@@ -1,12 +1,9 @@
-import {
-  AlertTriangle,
-  ExternalLink,
-  KeyRound,
-  Layers,
-  Loader2,
-  ShieldCheck,
-} from 'lucide-react';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import {
+  M3ExpressiveBadge,
+  M3LoadingIndicator,
+  MaterialSymbol,
+} from '../components/M3Expressive';
 import {
   localXYToLngLat,
   lngLatToLocalXY,
@@ -440,7 +437,7 @@ export function GoogleMap3DView({
 
       {loading && !showSetupOverlay && (
         <div className="g3d-loading-badge hud-card">
-          <Loader2 size={14} className="spin" />
+          <M3LoadingIndicator size={22} />
           <span>Streaming Photorealistic 3D Singapore…</span>
         </div>
       )}
@@ -449,30 +446,34 @@ export function GoogleMap3DView({
         <div className="g3d-setup-backdrop">
           <div className="hud-card g3d-setup-card">
             <div className="g3d-setup-header">
-              <KeyRound size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+              <M3ExpressiveBadge
+                variant="cookie12"
+                size={40}
+                fill="var(--md-sys-color-primary-container)"
+                color="var(--md-sys-color-on-primary-container)"
+              >
+                <MaterialSymbol name="key" size={20} filled />
+              </M3ExpressiveBadge>
               <div>
-                <h3 style={{ margin: 0, fontSize: 15 }}>
-                  Google Photorealistic 3D Singapore (Real 3D)
-                </h3>
-                <div
+                <h3
                   style={{
-                    fontSize: 11,
-                    color: 'var(--text-secondary)',
-                    marginTop: 2,
+                    margin: 0,
+                    fontSize: 16,
+                    fontFamily: 'var(--md-ref-typeface-brand)',
                   }}
                 >
+                  Google Photorealistic 3D Singapore (Real 3D)
+                </h3>
+                <div className="sheet-subtitle">
                   Real aerial photo-textured HDBs, malls, Marina Bay &amp; 3D SMRT trains
                 </div>
               </div>
             </div>
 
             {errorMsg && (
-              <div className="lockout-box" style={{ marginTop: 10 }}>
-                <AlertTriangle
-                  size={15}
-                  style={{ color: 'var(--warn)', flexShrink: 0 }}
-                />
-                <div style={{ fontSize: 11 }}>
+              <div className="lockout-box" style={{ marginTop: 12 }}>
+                <MaterialSymbol name="warning" size={18} filled />
+                <div style={{ fontSize: 11.5 }}>
                   <strong>Could not load Real 3D:</strong> {errorMsg}
                   <div style={{ marginTop: 3, opacity: 0.9 }}>
                     If you used a <strong>Maps Demo Key</strong>, Google may restrict
@@ -525,12 +526,18 @@ export function GoogleMap3DView({
                 className="hud-btn primary"
                 disabled={!draftKey.trim()}
               >
-                Load Real 3D
+                <MaterialSymbol name="3d_rotation" size={17} filled />
+                <span>Load Real 3D</span>
               </button>
             </form>
 
             <div className="g3d-privacy-note">
-              <ShieldCheck size={12} style={{ color: 'var(--good)', flexShrink: 0 }} />
+              <MaterialSymbol
+                name="verified_user"
+                size={15}
+                filled
+                style={{ color: 'var(--md-status-good)' }}
+              />
               <span>
                 Saved locally in your browser&apos;s <code>localStorage</code> only — never
                 sent anywhere except Google Maps.
@@ -538,7 +545,7 @@ export function GoogleMap3DView({
             </div>
 
             <div className="g3d-footer-row">
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
                 <a
                   href="https://developers.google.com/maps/get-started"
                   target="_blank"
@@ -546,7 +553,7 @@ export function GoogleMap3DView({
                   className="g3d-link"
                 >
                   <span>Maps Demo Key Docs</span>
-                  <ExternalLink size={12} />
+                  <MaterialSymbol name="open_in_new" size={14} />
                 </a>
                 <a
                   href="https://console.cloud.google.com/google/maps-apis/api-list"
@@ -555,11 +562,11 @@ export function GoogleMap3DView({
                   className="g3d-link"
                 >
                   <span>Google Cloud Console</span>
-                  <ExternalLink size={12} />
+                  <MaterialSymbol name="open_in_new" size={14} />
                 </a>
               </div>
-              <button className="hud-btn" onClick={onFallbackToFreeMap}>
-                <Layers size={13} />
+              <button className="hud-btn tonal" onClick={onFallbackToFreeMap}>
+                <MaterialSymbol name="layers" size={16} filled />
                 <span>Use Free Satellite AR</span>
               </button>
             </div>
